@@ -814,17 +814,17 @@
         <div class="table-card">
             <table>
                 <thead>
-                    <tr>
-                        <th>Дата</th>
-                        <th>Товар</th>
-                        <th>Вага (кг)</th>
-                        <th>Собівартість/кг</th>
-                        <th>Сума збитку</th>
-                        <th>Причина</th>
-                        <th>Хто списав</th>
-                        <th>Дії</th>
-                    </tr>
-                </thead>
+                        <tr>
+                            <th>Дата</th>
+                            <th>Товар</th>
+                            <th>Вага (кг)</th>
+                            <th class="wo-cost-col">Собівартість/кг</th>
+                            <th class="wo-cost-col">Сума збитку</th>
+                            <th>Причина</th>
+                            <th>Хто списав</th>
+                            <th>Дії</th>
+                        </tr>
+                    </thead>
                 <tbody id="writeoff-list"></tbody>
             </table>
         </div>
@@ -3311,11 +3311,26 @@ function editWriteOff(index) {
     alert("✅ Списання успішно оновлено!");
 }
 
-        // ВІДОБРАЖЕННЯ ТАБЛИЦІ СПИСАНЬ
+        // ВІДОБРАЖЕННЯ ТАБЛИЦІ СПИСАНЬ (ПРИХОВУВАННЯ СОБІВАРТОСТІ ВІД ПРОДАВЦЯ)
         function renderWriteOffs() {
             let tbody = document.getElementById('writeoff-list');
             if (!tbody) return;
             tbody.innerHTML = "";
+
+            // Перевіряємо роль: адмін чи звичайний продавець
+            let currentRole = sessionStorage.getItem('userRole') || localStorage.getItem('userRole') || 'seller';
+            let isAdmin = (currentRole === 'admin');
+
+            // 1. Приховуємо поле підрахунку собівартості у формі введення для продавця:
+            let costPreview = document.getElementById('wo-cost-preview');
+            if (costPreview) {
+                costPreview.style.display = isAdmin ? 'inline-block' : 'none';
+            }
+
+            // 2. Приховуємо заголовки колонок "Собівартість" та "Сума збитку" в шапці таблиці:
+            document.querySelectorAll('.wo-cost-col').forEach(th => {
+                th.style.display = isAdmin ? '' : 'none';
+            });
 
             // Наповнюємо список товарів для форми
             let woSelect = document.getElementById('wo-item');
@@ -3338,33 +3353,43 @@ function editWriteOff(index) {
             let totalLossSum = 0;
             let totalLossKg = 0;
 
+            let colSpanCount = isAdmin ? 8 : 6;
+
             if (filteredWo.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; color: #888; padding: 25px;">Списаного товару немає</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="${colSpanCount}" style="text-align: center; color: #888; padding: 25px;">Списаного товару немає</td></tr>`;
             } else {
                 filteredWo.slice().reverse().forEach((wo, idx) => {
                     let realIndex = writeOffs.indexOf(wo);
                     totalLossSum += parseFloat(wo.totalLoss) || 0;
                     totalLossKg += parseFloat(wo.qty) || 0;
 
+                    // Якщо адмін — показуємо собівартість і суму збитку, якщо продавець — НЕ показуємо:
+                    let financialCells = isAdmin ? `
+                        <td>${parseFloat(wo.costPerKg).toFixed(2)} грн</td>
+                        <td style="font-weight: 800; color: #c62828;">-${parseFloat(wo.totalLoss).toFixed(2)} грн</td>
+                    ` : '';
+
                     tbody.innerHTML += `<tr>
                         <td><small style="color: #555; font-weight: 500;">${formatDateTime(wo.date)}</small></td>
                         <td><b>${wo.item.toUpperCase()}</b></td>
                         <td><span style="color: #c62828; font-weight: 700;">-${wo.qty} кг</span></td>
-                        <td>${parseFloat(wo.costPerKg).toFixed(2)} грн</td>
-                        <td style="font-weight: 800; color: #c62828;">-${parseFloat(wo.totalLoss).toFixed(2)} грн</td>
+                        ${financialCells}
                         <td><span style="background: #fbfbf9; border: 1px solid #e0dfd9; padding: 2px 8px; border-radius: 6px; font-size: 13px;">${wo.reason}</span></td>
                         <td><b style="color: #1b4332;">👤 ${wo.user}</b></td>
                         <td>
-    <button onclick="editWriteOff(${realIndex})">Ред.</button>
-    <button onclick="deleteWriteOff(${realIndex})" style="color:red">Видалити</button>
-</td>
+                            <button onclick="editWriteOff(${realIndex})">Ред.</button>
+                            <button onclick="deleteWriteOff(${realIndex})" style="color:red">Видалити</button>
+                        </td>
                     </tr>`;
                 });
             }
 
+            // У верхньому бейджі продавцю показуємо лише списані кг (без грошей), а адміну — повну суму:
             let badge = document.getElementById('writeoff-total-badge');
             if (badge) {
-                badge.innerText = `Всього списано: ${totalLossSum.toFixed(2)} грн (${totalLossKg.toFixed(2)} кг)`;
+                badge.innerText = isAdmin 
+                    ? `Всього списано: ${totalLossSum.toFixed(2)} грн (${totalLossKg.toFixed(3)} кг)`
+                    : `Всього списано: ${totalLossKg.toFixed(3)} кг`;
             }
         }
 
