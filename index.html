@@ -3368,13 +3368,21 @@ function editWriteOff(index) {
             }
         }
 
-        // НАПОВНЕННЯ СПИСКУ ТОВАРІВ
+        // НАПОВНЕННЯ СПИСКУ ТОВАРІВ (З ЗАЛИШКАМИ В ДУЖКАХ ТА СОРТУВАННЯМ А-Я)
         function fillItemOptions(selectEl) {
             let cur = selectEl.value;
             selectEl.innerHTML = '<option value="">-- Оберіть товар --</option>';
-            for (let item in inventory) {
-                selectEl.innerHTML += `<option value="${item}">${item.toUpperCase()}</option>`;
-            }
+
+            // Сортуємо товари за алфавітом від А до Я:
+            let sortedItems = Object.keys(inventory).sort((a, b) => a.localeCompare(b, 'uk', { sensitivity: 'base' }));
+
+            sortedItems.forEach(item => {
+                let cleanKg = parseFloat(Number(inventory[item].kg || 0).toFixed(3));
+                let stockText = cleanKg > 0 ? `${cleanKg} кг` : "немає / 0 кг";
+                
+                selectEl.innerHTML += `<option value="${item}">${item.toUpperCase()} (залишок: ${stockText})</option>`;
+            });
+
             if (cur) selectEl.value = cur;
         }
 
