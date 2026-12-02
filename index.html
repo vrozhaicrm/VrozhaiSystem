@@ -606,6 +606,39 @@
                 </div>
             </div>
 
+            <!-- КАРТКА ЛОЯЛЬНОСТІ КЛІЄНТА (БОНУСИ) -->
+            <div style="background: #f8faf8; border: 1.5px dashed #a5d6a7; border-radius: 12px; padding: 12px 14px; margin-top: 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                <span style="font-weight: 700; color: #1b4332; font-size: 14px;">🍏 Клієнт (бонуси):</span>
+                <input type="text" id="sell-client-phone" placeholder="Телефон (напр: 0501234567)" 
+                       oninput="onClientPhoneInput()" 
+                       onkeydown="if(event.key==='Enter'){ event.preventDefault(); findLoyaltyClient(); }"
+                       style="width: 210px; font-weight: 600;">
+                <button type="button" class="action-btn" onclick="findLoyaltyClient()" 
+                        style="background: #006442; color: #fff; border-color: #006442; font-weight: 600; padding: 8px 14px;">
+                    🔍 Знайти
+                </button>
+                <button type="button" id="sell-client-clear-btn" class="action-btn" onclick="clearLoyaltyClient()" 
+                        style="display: none; color: #c62828; border-color: #ffcdd2; background: #fffafa; padding: 8px 10px;" title="Скинути клієнта">
+                    ✖
+                </button>
+
+                <span id="sell-client-info" style="font-size: 13.5px; font-weight: 600; color: #555;"></span>
+
+                <!-- Блок списання бонусів -->
+                <div id="sell-bonus-controls" style="display: none; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap;">
+                    <label style="font-size: 13.5px; font-weight: 600; color: #1b4332;">Списати (грн):</label>
+                    <input type="number" id="sell-bonus-use" placeholder="0.00" min="0" step="0.01" oninput="calcSaleTotals()" 
+                           style="width: 105px; font-weight: 700; color: #c62828; border: 1.5px solid #a5d6a7;">
+                    <button type="button" class="action-btn" onclick="useMaxBonuses()" 
+                            style="background: #e8f5e9; color: #006442; border-color: #81c784; font-weight: 700; font-size: 12.5px; padding: 7px 10px;">
+                        Макс
+                    </button>
+                    <span id="sell-cashback-preview" style="font-size: 13px; font-weight: 700; color: #006442; background: #e8f5e9; padding: 6px 10px; border-radius: 8px;">
+                        +0.00 грн кешбеку
+                    </span>
+                </div>
+            </div>
+
             <!-- ПАНЕЛЬ ДІЙ, ОПЛАТИ ТА ПІДСУМКУ -->
             <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 15px; padding-top: 15px; border-top: 1px dashed #e0e0dc; flex-wrap: wrap; gap: 12px;">
                 
@@ -624,7 +657,7 @@
                     </select>
 
                     <input type="text" id="sell-total-preview" placeholder="Разом: 0 грн" readonly 
-                           style="background: #e8f5e9; width: 150px; cursor: not-allowed; font-weight: 800; color: #006442; border: 1.5px solid #81c784; font-size: 15px;">
+                           style="background: #e8f5e9; width: 195px; cursor: not-allowed; font-weight: 800; color: #006442; border: 1.5px solid #81c784; font-size: 15px;">
 
                     <!-- КАЛЬКУЛЯТОР РЕШТИ (ІНФОРМАТИВНИЙ) -->
                     <input type="number" id="cash-received" placeholder="💵 Отримано (грн)" oninput="calcChange()" 
@@ -2614,7 +2647,7 @@ function selectLatestSupplyBatch(force = false) {
                         <td><b>${h.item.toUpperCase()}</b></td>
                         <td>${h.qty} кг</td>
                         <td>${(h.pricePerKg || 0).toFixed(2)} грн</td>
-                        <td style="font-weight: 700; color: #1b4332;">${((h.totalSum && parseFloat(h.totalSum) > 0) ? parseFloat(h.totalSum) : (parseFloat(h.qty) * parseFloat(h.pricePerKg) || 0)).toFixed(2)} грн</td>
+                        <td style="font-weight: 700; color: #1b4332;">${((h.totalSum !== undefined && h.totalSum !== null && h.totalSum !== "") ? parseFloat(h.totalSum) : (parseFloat(h.qty) * parseFloat(h.pricePerKg) || 0)).toFixed(2)} грн</td>
                         <td><span style="background: #f0f0ec; padding: 3px 8px; border-radius: 6px; font-size: 13px;">${payment}</span></td>
                         <td><small style="color: #555; font-weight: 500;">${formatDateTime(h.date)}</small></td>
                         <td><b style="color: #1b4332;">${sellerName}</b></td>
@@ -3476,7 +3509,111 @@ function editWriteOff(index) {
             calcSaleTotals();
         }
 
-        // ПІДРАХУНОК УСЬОГО ЧЕКА
+        let activeLoyaltyClient = null;
+        let clientLookupTimer = null;
+
+        // АВТОМАТИЧНИЙ ПОШУК ПРИ ВВОДІ НОМЕРА ТЕЛЕФОНУ
+        function onClientPhoneInput() {
+            let input = document.getElementById('sell-client-phone');
+            let digits = (input ? input.value : "").replace(/[^0-9]/g, '');
+
+            if (!digits) {
+                clearLoyaltyClient(true);
+                return;
+            }
+
+            if (clientLookupTimer) clearTimeout(clientLookupTimer);
+            // Якщо введено повний номер (0501234567 або 380501234567) — шукаємо автоматично
+            if ((digits.length === 10 && digits.startsWith('0')) || (digits.length === 12 && digits.startsWith('380'))) {
+                clientLookupTimer = setTimeout(() => findLoyaltyClient(), 350);
+            }
+        }
+
+        // ПОШУК КЛІЄНТА В GOOGLE ТАБЛИЦІ
+        function findLoyaltyClient() {
+            let phone = (document.getElementById('sell-client-phone').value || "").trim();
+            let digits = phone.replace(/[^0-9]/g, '');
+            let infoEl = document.getElementById('sell-client-info');
+            let bonusBox = document.getElementById('sell-bonus-controls');
+            let clearBtn = document.getElementById('sell-client-clear-btn');
+
+            if (digits.length < 9) {
+                infoEl.style.color = "#c62828";
+                infoEl.innerText = "⚠️ Введіть номер телефону (мінімум 9–10 цифр)";
+                return;
+            }
+
+            infoEl.style.color = "#555";
+            infoEl.innerText = "⏳ Пошук клієнта...";
+
+            fetch(`${GOOGLE_URL}?action=find_client&phone=${encodeURIComponent(phone)}`)
+                .then(res => res.json())
+                .then(res => {
+                    if (res.success && res.client) {
+                        activeLoyaltyClient = res.client;
+                        let fullName = `${res.client.firstName || ""} ${res.client.lastName && res.client.lastName !== "-" ? res.client.lastName : ""}`.trim();
+                        infoEl.style.color = "#006442";
+                        infoEl.innerHTML = `<span style="background:#e8f5e9; border:1px solid #a5d6a7; padding:5px 10px; border-radius:8px;">✅ <b>${fullName || "Клієнт"}</b> | Баланс: <b>${Number(res.client.balance || 0).toFixed(2)} грн</b></span>`;
+                        if (bonusBox) bonusBox.style.display = "flex";
+                        if (clearBtn) clearBtn.style.display = "inline-block";
+                        calcSaleTotals();
+                    } else {
+                        activeLoyaltyClient = null;
+                        infoEl.style.color = "#c62828";
+                        infoEl.innerText = "❌ Клієнта з таким номером не знайдено";
+                        if (bonusBox) bonusBox.style.display = "none";
+                        if (clearBtn) clearBtn.style.display = "inline-block";
+                        document.getElementById('sell-bonus-use').value = "";
+                        calcSaleTotals();
+                    }
+                })
+                .catch(() => {
+                    infoEl.style.color = "#c62828";
+                    infoEl.innerText = "⚠️ Помилка зв'язку при пошуку";
+                });
+        }
+
+        // ОЧИЩЕННЯ ВИБРАНОГО КЛІЄНТА
+        function clearLoyaltyClient(keepPhoneInput = false) {
+            activeLoyaltyClient = null;
+            if (!keepPhoneInput) {
+                let phoneEl = document.getElementById('sell-client-phone');
+                if (phoneEl) phoneEl.value = "";
+            }
+            let bonusEl = document.getElementById('sell-bonus-use');
+            if (bonusEl) bonusEl.value = "";
+            let infoEl = document.getElementById('sell-client-info');
+            if (infoEl) infoEl.innerText = "";
+            let bonusBox = document.getElementById('sell-bonus-controls');
+            if (bonusBox) bonusBox.style.display = "none";
+            let clearBtn = document.getElementById('sell-client-clear-btn');
+            if (clearBtn) clearBtn.style.display = "none";
+
+            calcSaleTotals();
+        }
+
+        // ПІДСТАНОВКА МАКСИМАЛЬНО МОЖЛИВОЇ КІЛЬКОСТІ БОНУСІВ
+        function useMaxBonuses() {
+            if (!activeLoyaltyClient) return;
+            let grandTotal = getCurrentSaleGrandTotal();
+            if (grandTotal <= 0) return alert("Спочатку додайте товари та вкажіть вагу!");
+            let maxBonus = Math.min(parseFloat(activeLoyaltyClient.balance) || 0, grandTotal);
+            document.getElementById('sell-bonus-use').value = maxBonus.toFixed(2);
+            calcSaleTotals();
+        }
+
+        function getCurrentSaleGrandTotal() {
+            let rows = document.querySelectorAll('.sale-item-row');
+            let grandTotal = 0;
+            rows.forEach(r => {
+                let qty = parseFloat(r.querySelector('.sell-qty').value) || 0;
+                let price = parseFloat(r.querySelector('.sell-price').value) || 0;
+                grandTotal += (qty * price);
+            });
+            return grandTotal;
+        }
+
+        // ПІДРАХУНОК УСЬОГО ЧЕКА З УРАХУВАННЯМ СПИСАННЯ БОНУСІВ
         function calcSaleTotals() {
             let rows = document.querySelectorAll('.sale-item-row');
             let grandTotal = 0;
@@ -3489,28 +3626,54 @@ function editWriteOff(index) {
                 grandTotal += lineTotal;
             });
 
-            let preview = document.getElementById('sell-total-preview');
-            preview.value = (grandTotal > 0) ? `Разом: ${grandTotal.toFixed(2)} грн` : "";
+            let bonusUsed = 0;
+            let bonusInputEl = document.getElementById('sell-bonus-use');
+            if (activeLoyaltyClient && bonusInputEl) {
+                let rawBonus = parseFloat(bonusInputEl.value) || 0;
+                let maxAllowed = Math.min(parseFloat(activeLoyaltyClient.balance) || 0, grandTotal);
+                if (rawBonus < 0) {
+                    rawBonus = 0;
+                    bonusInputEl.value = "0";
+                } else if (rawBonus > maxAllowed) {
+                    rawBonus = maxAllowed;
+                    bonusInputEl.value = maxAllowed > 0 ? maxAllowed.toFixed(2) : "";
+                }
+                bonusUsed = rawBonus;
+            }
 
-            calcChange(); // 👈 ДОДАНО: миттєво оновлює решту
+            let toPay = Math.max(0, grandTotal - bonusUsed);
+
+            // Оновлюємо попередній розрахунок кешбеку (1% від сплаченої суми)
+            let cbEl = document.getElementById('sell-cashback-preview');
+            if (cbEl) {
+                let cashback = activeLoyaltyClient ? (toPay * 0.01) : 0;
+                cbEl.innerText = `+${cashback.toFixed(2)} грн кешбеку`;
+            }
+
+            let preview = document.getElementById('sell-total-preview');
+            if (grandTotal <= 0) {
+                preview.value = "";
+            } else if (bonusUsed > 0) {
+                preview.value = `До сплати: ${toPay.toFixed(2)} грн`;
+            } else {
+                preview.value = `Разом: ${grandTotal.toFixed(2)} грн`;
+            }
+
+            calcChange(toPay);
         }
 
-        // АВТОМАТИЧНИЙ РОЗРАХУНОК РЕШТИ (КЛІЄНТСЬКИЙ КАЛЬКУЛЯТОР)
-        function calcChange() {
+        // АВТОМАТИЧНИЙ РОЗРАХУНОК РЕШТИ (З УРАХУВАННЯМ СПИСАНИХ БОНУСІВ)
+        function calcChange(customToPay = null) {
             let recEl = document.getElementById('cash-received');
             let chgEl = document.getElementById('cash-change');
             if (!recEl || !chgEl) return;
 
             let received = parseFloat(recEl.value);
-            
-            // Рахуємо поточну суму товарів у чеку
-            let rows = document.querySelectorAll('.sale-item-row');
-            let grandTotal = 0;
-            rows.forEach(r => {
-                let qty = parseFloat(r.querySelector('.sell-qty').value) || 0;
-                let price = parseFloat(r.querySelector('.sell-price').value) || 0;
-                grandTotal += (qty * price);
-            });
+            let grandTotal = getCurrentSaleGrandTotal();
+            let bonusUsed = (activeLoyaltyClient && document.getElementById('sell-bonus-use'))
+                ? Math.min(parseFloat(document.getElementById('sell-bonus-use').value) || 0, parseFloat(activeLoyaltyClient.balance) || 0, grandTotal)
+                : 0;
+            let toPay = (customToPay !== null) ? customToPay : Math.max(0, grandTotal - bonusUsed);
 
             if (isNaN(received) || received <= 0 || grandTotal <= 0) {
                 chgEl.value = "";
@@ -3520,7 +3683,7 @@ function editWriteOff(index) {
                 return;
             }
 
-            let diff = received - grandTotal;
+            let diff = received - toPay;
             if (diff >= 0) {
                 chgEl.value = `Решта: ${diff.toFixed(2)} грн`;
                 chgEl.style.background = "#e8f5e9";
@@ -3534,10 +3697,11 @@ function editWriteOff(index) {
             }
         }
 
-        // ПРОВЕДЕННЯ ЧЕКА (МУЛЬТИ-ПОЗИЦІЇ)
+        // ПРОВЕДЕННЯ ЧЕКА (МУЛЬТИ-ПОЗИЦІЇ + БОНУСИ)
         function sellItem() {
             let rows = document.querySelectorAll('.sale-item-row');
             let itemsToSell = [];
+            let grandTotal = 0;
 
             // Перевіряємо кожен рядок
             for (let r of rows) {
@@ -3546,21 +3710,55 @@ function editWriteOff(index) {
                 let pricePerKg = parseFloat(r.querySelector('.sell-price').value);
 
                 if (!item || isNaN(qty) || isNaN(pricePerKg) || qty <= 0 || pricePerKg <= 0) {
-    return alert("Будь ласка, перевірте товар: вага та ціна за 1 кг обов'язково мають бути більшими за 0!");
-}
+                    return alert("Будь ласка, перевірте товар: вага та ціна за 1 кг обов'язково мають бути більшими за 0!");
+                }
                 if (!inventory[item] || inventory[item].kg < qty) {
                     return alert(`На складі недостатньо товару: ${item.toUpperCase()} (залишок: ${inventory[item] ? inventory[item].kg : 0} кг)!`);
                 }
 
-                itemsToSell.push({ item, qty, pricePerKg, totalSum: qty * pricePerKg });
+                let lineSum = qty * pricePerKg;
+                grandTotal += lineSum;
+                itemsToSell.push({ item, qty, pricePerKg, totalSum: lineSum });
             }
 
             if (itemsToSell.length === 0) return;
+
+            // Розрахунок списання бонусів та кешбеку
+            let bonusUsed = 0;
+            if (activeLoyaltyClient) {
+                let requestedBonus = parseFloat(document.getElementById('sell-bonus-use').value) || 0;
+                let maxAllowed = Math.min(parseFloat(activeLoyaltyClient.balance) || 0, grandTotal);
+                if (requestedBonus > maxAllowed) {
+                    return alert(`Неможливо списати більше бонусів, ніж є у клієнта (${maxAllowed.toFixed(2)} грн)!`);
+                }
+                bonusUsed = Math.max(0, Number(requestedBonus.toFixed(2)));
+            }
+
+            let toPay = Math.max(0, Number((grandTotal - bonusUsed).toFixed(2)));
+            let cashbackEarned = activeLoyaltyClient ? Number((toPay * 0.01).toFixed(2)) : 0;
+
+            // Пропорційно розподіляємо списаний бонус по позиціях чека, щоб каса сходилась до копійки
+            if (bonusUsed > 0 && grandTotal > 0) {
+                let ratio = toPay / grandTotal;
+                let allocated = 0;
+                for (let idx = 0; idx < itemsToSell.length; idx++) {
+                    if (idx === itemsToSell.length - 1) {
+                        itemsToSell[idx].paidSum = Number((toPay - allocated).toFixed(2));
+                    } else {
+                        let part = Number((itemsToSell[idx].totalSum * ratio).toFixed(2));
+                        itemsToSell[idx].paidSum = part;
+                        allocated += part;
+                    }
+                }
+            } else {
+                itemsToSell.forEach(p => { p.paidSum = p.totalSum; });
+            }
 
             let date = formatDateTime(new Date());
             let currentSeller = sessionStorage.getItem('userName') || localStorage.getItem('userName') || 'Невідомий';
             let activeStore = (currentStoreId && currentStoreId !== 'all') ? currentStoreId : 'store-1';
             let payType = document.getElementById('sell-pay-type').value;
+            let payLabel = bonusUsed > 0 ? `${payType} (бонус -${bonusUsed.toFixed(2)})` : payType;
             
             // Єдиний номер чека для всіх товарів у цій покупці
             let checkId = 'ЧЕК-' + Date.now().toString().slice(-5);
@@ -3580,15 +3778,14 @@ function editWriteOff(index) {
                     if (firstBatch.qty <= remainingToDeduct) {
                         calculatedCost += firstBatch.qty * firstBatch.buyPrice;
                         remainingToDeduct -= firstBatch.qty;
-                        invItem.batches.shift(); // перша партія повністю закінчилася
+                        invItem.batches.shift();
                     } else {
                         calculatedCost += remainingToDeduct * firstBatch.buyPrice;
                         firstBatch.qty -= remainingToDeduct;
-                        remainingToDeduct = 0; // списали все, що потрібно
+                        remainingToDeduct = 0;
                     }
                 }
 
-                // Якщо товару було продано більше ніж в партіях (страховка)
                 if (remainingToDeduct > 0) {
                     calculatedCost += remainingToDeduct * (invItem.buyPrice || 0);
                 }
@@ -3600,9 +3797,9 @@ function editWriteOff(index) {
                     item: pos.item,
                     qty: pos.qty,
                     pricePerKg: pos.pricePerKg,
-                    totalSum: pos.totalSum,
-                    cost: calculatedCost, // 👈 ФІКСОВАНА ТОЧНА СОБІВАРТІСТЬ FIFO
-                    payType: payType,
+                    totalSum: pos.paidSum,
+                    cost: calculatedCost,
+                    payType: payLabel,
                     date: date,
                     seller: currentSeller,
                     store: activeStore
@@ -3614,12 +3811,28 @@ function editWriteOff(index) {
                     item: pos.item,
                     qty: pos.qty,
                     pricePerKg: pos.pricePerKg,
-                    totalSum: Number(pos.totalSum.toFixed(2)),
-                    payType: payType,
+                    totalSum: Number(pos.paidSum.toFixed(2)),
+                    payType: payLabel,
                     seller: currentSeller,
-                    store: activeStore // <-- ДОДАНО
+                    store: activeStore
                 });
             });
+
+            // Списуємо/нараховуємо бонуси клієнту та надсилаємо йому чек у Telegram
+            if (activeLoyaltyClient && (bonusUsed > 0 || cashbackEarned > 0)) {
+                sendToGoogle({
+                    type: "client_bonus_tx",
+                    chatId: activeLoyaltyClient.chatId,
+                    phone: activeLoyaltyClient.phone,
+                    bonusSpent: bonusUsed,
+                    cashbackEarned: cashbackEarned,
+                    paidSum: toPay,
+                    totalOrderSum: grandTotal,
+                    date: date,
+                    seller: currentSeller,
+                    store: activeStore
+                });
+            }
 
             // Скидаємо чек до одного початкового рядка
             let container = document.getElementById('sale-rows-container');
@@ -3636,6 +3849,7 @@ function editWriteOff(index) {
             `;
             fillItemOptions(container.querySelector('.sell-item'));
             document.getElementById('sell-total-preview').value = "";
+            clearLoyaltyClient();
             
             updateUI();
             // Очищаємо калькулятор решти для наступного клієнта:
