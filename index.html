@@ -4178,6 +4178,27 @@ function filterAccounting() {
 
         // Запуск перевірки
         startReloadListener();
+
+        // ================= АВТОМАТИЧНЕ ОНОВЛЕННЯ ДАНИХ КОЖНІ 15 СЕКУНД =================
+function startAutoSync() {
+    setInterval(() => {
+        let isAuth = sessionStorage.getItem('isAuth') === 'true' || localStorage.getItem('isAuth') === 'true';
+        
+        // Оновлюємо лише якщо користувач увійшов у систему
+        if (!isAuth) return;
+
+        // Не перериваємо, якщо зараз є невідправлені чеки в черзі
+        let pendingQueue = JSON.parse(localStorage.getItem('crm_outbox_queue')) || [];
+        if (pendingQueue.length > 0) return;
+
+        // Тихо оновлюємо дані з хмари без спливаючих повідомлень
+        loadFromGoogle(false);
+    }, 15000); // 15000 мс = 15 секунд
+}
+
+// Запуск автооновлення
+startAutoSync();
+        
         </script>
 
  <!-- МОДАЛЬНЕ ВІКНО СПИСКУ НА ЗАКУПКУ -->
