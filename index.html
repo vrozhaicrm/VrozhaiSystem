@@ -3742,6 +3742,22 @@ function editWriteOff(index) {
                 if (inventory[h.item]) {
                     inventory[h.item].kg += h.qty;
                 }
+
+                let currentOperator = sessionStorage.getItem('userName') || localStorage.getItem('userName') || 'Невідомий';
+                let saleSum = (h.totalSum && parseFloat(h.totalSum) > 0) ? parseFloat(h.totalSum) : (parseFloat(h.qty) * parseFloat(h.pricePerKg) || 0);
+
+                // Відправляємо сигнал тривоги в Telegram
+                sendToGoogle({
+                    type: "alert_delete_sale",
+                    item: h.item,
+                    qty: h.qty,
+                    totalSum: saleSum,
+                    date: h.date,
+                    seller: h.seller,
+                    deletedBy: currentOperator,
+                    store: h.store || 'store-1'
+                });
+
                 history.splice(index, 1);
                 
                 sendToGoogle({ type: "adjust_stock_item", item: h.item, deltaKg: h.qty, store: h.store || 'store-1' });
