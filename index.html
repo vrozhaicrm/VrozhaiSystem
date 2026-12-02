@@ -4214,25 +4214,54 @@ function filterAccounting() {
         // Запуск перевірки
         startReloadListener();
 
-        // ================= АВТОМАТИЧНЕ ОНОВЛЕННЯ ДАНИХ КОЖНІ 15 СЕКУНД =================
+      
+// ================= АВТОМАТИЧНЕ ОНОВЛЕННЯ ДАНИХ КОЖНІ 60 СЕКУНД =================
 function startAutoSync() {
     setInterval(() => {
+        if (document.hidden) return; // не вантажимо таблицю, якщо вкладка згорнута
+
         let isAuth = sessionStorage.getItem('isAuth') === 'true' || localStorage.getItem('isAuth') === 'true';
-        
-        // Оновлюємо лише якщо користувач увійшов у систему
         if (!isAuth) return;
 
-        // Не перериваємо, якщо зараз є невідправлені чеки в черзі
         let pendingQueue = JSON.parse(localStorage.getItem('crm_outbox_queue')) || [];
         if (pendingQueue.length > 0) return;
 
-        // Тихо оновлюємо дані з хмари без спливаючих повідомлень
         loadFromGoogle(false);
-    }, 15000); // 15000 мс = 15 секунд
+    }, 60000); // 60000 мс = 60 секунд
 }
 
 // Запуск автооновлення
 startAutoSync();
+
+// ================= ПРИСКОРЮВАЧ БОТА ЛОЯЛЬНОСТІ (З ТУРБО-РЕЖИМОМ) =================
+function startLoyaltyBotBooster() {
+    let isTurbo = false;
+
+    function runPoll() {
+        let nowHour = new Date().getHours();
+        let isAuth = sessionStorage.getItem('isAuth') === 'true' || localStorage.getItem('isAuth') === 'true';
+
+        // Працює у робочий час магазину (07:00 - 22:00), навіть якщо переключили вікно на Telegram
+        if (!isAuth || nowHour < 7 || nowHour >= 22) {
+            setTimeout(runPoll, 15000);
+            return;
+        }
+
+        fetch(`${GOOGLE_URL}?action=poll_bot`)
+            .then(res => res.text())
+            .then(txt => {
+                isTurbo = (txt && txt.trim() === "TURBO");
+            })
+            .catch(() => { isTurbo = false; })
+            .finally(() => {
+                // У турбо-режимі (коли йде діалог) — кожні 1.5 сек, в режимі очікування — кожні 4 сек
+                setTimeout(runPoll, isTurbo ? 1500 : 4000);
+            });
+    }
+
+    runPoll();
+}
+startLoyaltyBotBooster();
         
         </script>
 
