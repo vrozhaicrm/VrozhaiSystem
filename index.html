@@ -2584,14 +2584,33 @@ function selectLatestSupplyBatch(force = false) {
                 return true;
             });
             
-            document.getElementById('recent-sales-list').innerHTML = filteredSales
-                .slice(0, salesLimit) 
+            // Допоміжна функція визначення приналежності до одного чека
+            let getCheckKey = (sale) => sale.checkId || (sale.date + '_' + (sale.seller || '') + '_' + (sale.payType || ''));
+            let visibleSales = filteredSales.slice(0, salesLimit);
+            let receiptNum = 0;
+            let lastKey = null;
+
+            document.getElementById('recent-sales-list').innerHTML = visibleSales
                 .map((h, index) => {
                     let realIndex = history.length - 1 - index;
                     let sellerName = h.seller ? `👤 ${h.seller}` : '-';
                     let payment = h.payType || '💵 Готівка';
-                
-                    return `<tr>
+
+                    // Якщо почався новий чек — змінюємо номер групи для чергування фону
+                    let key = getCheckKey(h);
+                    if (key !== lastKey) {
+                        receiptNum++;
+                        lastKey = key;
+                    }
+
+                    // Перевіряємо, чи це останній рядок у поточному чеку
+                    let nextH = visibleSales[index + 1];
+                    let isLastOfReceipt = !nextH || (getCheckKey(nextH) !== key);
+
+                    // Класи: чергування фону + лінія зліва + жирна розділова лінія знизу чека
+                    let receiptClass = (receiptNum % 2 === 0 ? "batch-even" : "batch-odd") + (isLastOfReceipt ? " batch-end" : "");
+
+                    return `<tr class="${receiptClass}">
                         <td><b>${h.item.toUpperCase()}</b></td>
                         <td>${h.qty} кг</td>
                         <td>${(h.pricePerKg || 0).toFixed(2)} грн</td>
