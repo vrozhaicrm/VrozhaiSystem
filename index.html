@@ -372,38 +372,23 @@
     <!-- ГОЛОВНИЙ ІНТЕРФЕЙС CRM (прихований до входу) -->
     <div id="app-content" style="display: none;">
         
-        <!-- ЛОГОТИП -->
-        <div class="brand-logo" style="display: flex; align-items: center; gap: 10px;">
-            <img src="Logo Telegram.png" alt="Врожай" style="height: 42px; width: auto; object-fit: contain; border-radius: 8px;">
-            <span>Врожай</span>
-        </div>
+        <!-- ВЕРХНЯ ЛІНІЯ: ЛОГОТИП + СТАТУС ХМАРИ (ЗЛІВА), ПРОФІЛЬ (СПРАВА В КУТКУ) -->
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; flex-wrap: wrap; gap: 14px;">
+            <!-- Логотип та Хмара поруч -->
+            <div style="display: flex; align-items: center; gap: 16px;">
+                <div class="brand-logo" style="margin-bottom: 0;">
+                    <img src="Logo Telegram.png" alt="Врожай" style="height: 42px; width: auto; object-fit: contain; border-radius: 8px;">
+                    <span>Врожай</span>
+                </div>
 
-        <!-- ВЕРХНЯ ПАНЕЛЬ: МЕНЮ ТА ПРОФІЛЬ -->
-        <div class="top-bar">
-            <!-- ПЕРЕМИКАЧ АКТИВНОГО МАГАЗИНУ (МЕРЕЖА) -->
-            <div style="display: flex; align-items: center; gap: 8px; background: #ffffff; border: 1px solid #e0dfd9; padding: 5px 14px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.03);">
-                <span style="font-size: 18px;">🏪</span>
-                <select id="global-store-selector" onchange="changeGlobalStore(this.value)" style="border: none; background: transparent; font-weight: 700; color: #1b4332; font-size: 15px; cursor: pointer; outline: none;">
-                    <option value="all">🌐 Всі магазини мережі</option>
-                </select>
+                <div id="sync-status-badge" style="display: flex; align-items: center; gap: 8px; background: #e8f5e9; border: 1.5px solid #c8e6c9; padding: 6px 14px; border-radius: 12px; font-size: 13.5px; font-weight: 600; color: #006442; transition: all 0.3s;" title="Статус доставки чеків у Google Таблицю">
+                    <span id="sync-status-dot" style="width: 9px; height: 9px; border-radius: 50%; background: #2e7d32; display: inline-block;"></span>
+                    <span id="sync-status-text">Хмара онлайн</span>
+                </div>
             </div>
 
-            <div id="sync-status-badge" style="display: flex; align-items: center; gap: 8px; background: #e8f5e9; border: 1.5px solid #c8e6c9; padding: 6px 14px; border-radius: 12px; font-size: 13.5px; font-weight: 600; color: #006442; transition: all 0.3s;" title="Статус доставки чеків у Google Таблицю">
-                <span id="sync-status-dot" style="width: 9px; height: 9px; border-radius: 50%; background: #2e7d32; display: inline-block;"></span>
-                <span id="sync-status-text">Хмара онлайн</span>
-            </div>
-            
-            <nav class="pill-nav" id="main-nav">
-                <button class="nav-btn active" onclick="switchTab(this, 'stock')">Склад</button>
-                <button class="nav-btn" id="nav-btn-supply" onclick="switchTab(this, 'supply')">Завіз</button>
-                <button class="nav-btn" onclick="switchTab(this, 'sales')">Продажі</button>
-                <button class="nav-btn" onclick="switchTab(this, 'seller-tab')">Продавець</button>
-                <button class="nav-btn" onclick="switchTab(this, 'writeoff-tab')">Списання</button>
-                <button class="nav-btn" id="nav-btn-loyalty" onclick="switchTab(this, 'loyalty-tab')" style="display: none;">🍏 Лояльність</button>
-                <button class="nav-btn" id="admin-force-reload-btn" onclick="triggerForceReloadAll()" title="Перезавантажити сторінку на всіх пристроях" style="display: none; color: #c62828; font-weight: 700;">⚡ Оновити у всіх</button>
-            </nav>
-
-                <div class="profile-card">
+            <!-- Профіль користувача у правому верхньому кутку -->
+            <div class="profile-card">
                 <div onclick="openProfile()" style="display: flex; align-items: center; gap: 12px; cursor: pointer;" title="Перейти в особистий кабінет">
                     <div class="avatar-circle" id="user-avatar-badge">👤</div>
                     <div class="profile-info">
@@ -413,6 +398,28 @@
                 </div>
                 <button class="logout-link" onclick="logout()">Вийти</button>
             </div>
+        </div>
+
+        <!-- НИЖНЯ ЛІНІЯ: ВИБІР МАГАЗИНУ ТА ВКЛАДКИ НАВІГАЦІЇ ПОСПІЛЬ -->
+        <div class="top-bar" style="margin-bottom: 25px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+            <!-- ПЕРЕМИКАЧ АКТИВНОГО МАГАЗИНУ -->
+            <div style="display: flex; align-items: center; gap: 8px; background: #ffffff; border: 1px solid #e0dfd9; padding: 5px 14px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.03);">
+                <span style="font-size: 18px;">🏪</span>
+                <select id="global-store-selector" onchange="changeGlobalStore(this.value)" style="border: none; background: transparent; font-weight: 700; color: #1b4332; font-size: 15px; cursor: pointer; outline: none;">
+                    <option value="all">🌐 Всі магазини мережі</option>
+                </select>
+            </div>
+            
+            <!-- ОВАЛЬНІ ВКЛАДКИ МЕНЮ (ПРИЄДНАНІ ДО МАГАЗИНУ) -->
+            <nav class="pill-nav" id="main-nav">
+                <button class="nav-btn active" onclick="switchTab(this, 'stock')">Склад</button>
+                <button class="nav-btn" id="nav-btn-supply" onclick="switchTab(this, 'supply')">Завіз</button>
+                <button class="nav-btn" onclick="switchTab(this, 'sales')">Продажі</button>
+                <button class="nav-btn" onclick="switchTab(this, 'seller-tab')">Продавець</button>
+                <button class="nav-btn" onclick="switchTab(this, 'writeoff-tab')">Списання</button>
+                <button class="nav-btn" id="nav-btn-loyalty" onclick="switchTab(this, 'loyalty-tab')" style="display: none;">🍏 Лояльність</button>
+                <button class="nav-btn" id="admin-force-reload-btn" onclick="triggerForceReloadAll()" title="Перезавантажити сторінку на всіх пристроях" style="display: none; color: #c62828; font-weight: 700;">⚡ Оновити у всіх</button>
+            </nav>
         </div>
 
      <!-- СКЛАД -->
