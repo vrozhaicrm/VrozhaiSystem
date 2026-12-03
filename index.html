@@ -591,6 +591,13 @@
                 <tbody id="supply-list"></tbody>
             </table>
         </div>
+        <div style="display: flex; justify-content: flex-end; margin-top: 14px; margin-bottom: 25px;">
+            <div id="supply-total-sum-badge" style="background: #ffffff; border: 2px solid #006442; border-radius: 12px; padding: 10px 22px; font-size: 15px; font-weight: 700; color: #1b4332; box-shadow: 0 2px 8px rgba(0,0,0,0.03); display: flex; align-items: center; gap: 8px;">
+                <span>💵 <span id="supply-total-sum-label">Сума завозу</span>:</span>
+                <span id="supply-displayed-total" style="font-size: 20px; font-weight: 800; color: #006442;">0.00</span>
+                <span style="font-size: 15px; color: #006442;">грн</span>
+            </div>
+        </div>
     </div>
         
     <!-- ПРОДАЖІ -->
@@ -2640,46 +2647,51 @@ function selectLatestSupplyBatch(force = false) {
             let supplyDateEl = document.querySelector('#filter-supply-date-container input');
             let supplyDateVal = supplyDateEl ? String(supplyDateEl.value).trim() : "";
             let filterSupplyBatch = document.getElementById('filter-supply-batch') ? document.getElementById('filter-supply-batch').value : "";
-            let filterSupplyStore = document.getElementById('filter-supply-store') ? document.getElementById('filter-supply-store').value : ""; // <-- ДОДАНО
+            let filterSupplyStore = document.getElementById('filter-supply-store') ? document.getElementById('filter-supply-store').value : ""; 
 
-            document.getElementById('supply-list').innerHTML = supplies.slice().reverse()
-                .filter(s => {
-                    if (currentStoreId !== 'all' && (s.store || 'store-1') !== currentStoreId) return false;
-                    
-                    // Фільтр за обраним магазином у рядку фільтрів (ДОДАНО):
-                    if (filterSupplyStore && (s.store || 'store-1') !== filterSupplyStore) return false;
+            let totalFilteredSupplyCost = 0; // 👈 Лічильник суми грошей на завіз
 
-                    // 1. Фільтрація за номером завозу:
-                    if (filterSupplyBatch && String(s.batchNum) !== String(filterSupplyBatch)) return false;
+            let filteredSuppliesList = supplies.slice().reverse().filter(s => {
+                if (currentStoreId !== 'all' && (s.store || 'store-1') !== currentStoreId) return false;
+                if (filterSupplyStore && (s.store || 'store-1') !== filterSupplyStore) return false;
+                if (filterSupplyBatch && String(s.batchNum) !== String(filterSupplyBatch)) return false;
+                if (filterSupplyItem && s.item !== filterSupplyItem) return false;
+                if (supplyDateMode !== 'all' && supplyDateVal) {
+                    let p = parseDateHelper(s.date);
+                    if (!p) return false;
+                    if (supplyDateMode === 'day' && p.yyyy_mm_dd !== supplyDateVal) return false;
+                    if (supplyDateMode === 'month' && p.yyyy_mm !== supplyDateVal) return false;
+                    if (supplyDateMode === 'year' && p.year !== supplyDateVal) return false;
+                }
+                return true;
+            });
 
-                    // 2. Фільтрація за назвою товару:
-                    if (filterSupplyItem && s.item !== filterSupplyItem) return false;
+            // Рахуємо суму витрачених грошей на цей завіз/завози
+            filteredSuppliesList.forEach(s => {
+                totalFilteredSupplyCost += (parseFloat(s.qty) || 0) * (parseFloat(s.price) || 0);
+            });
 
-                    // 3. Фільтрація за датою:
-                    if (supplyDateMode !== 'all' && supplyDateVal) {
-                        let p = parseDateHelper(s.date);
-                        if (!p) return false;
-                        if (supplyDateMode === 'day' && p.yyyy_mm_dd !== supplyDateVal) return false;
-                        if (supplyDateMode === 'month' && p.yyyy_mm !== supplyDateVal) return false;
-                        if (supplyDateMode === 'year' && p.year !== supplyDateVal) return false;
-                    }
-                    return true;
-                })
+            // Виводимо суму в блок праворуч під таблицею
+            let totalEl = document.getElementById('supply-displayed-total');
+            let labelEl = document.getElementById('supply-total-sum-label');
+            if (totalEl) totalEl.innerText = totalFilteredSupplyCost.toFixed(2);
+            if (labelEl) {
+                labelEl.innerText = filterSupplyBatch ? `Сума завозу №${filterSupplyBatch}` : "Разом витрачено на закупку";
+            }
+
+            document.getElementById('supply-list').innerHTML = filteredSuppliesList
                 .map((s, index, arr) => {
                     let realIndex = supplies.length - 1 - index;
                     let sellP = s.sellPrice ? `${parseFloat(s.sellPrice).toFixed(2)} грн` : '-';
                     let batchBadge = s.batchNum ? `<b style="color: #006442; background: #e8f5e9; padding: 3px 8px; border-radius: 6px;">№ ${s.batchNum}</b>` : '-';
 
-                    // 1. Знаходимо назву магазину за його ID (наприклад, "store-1" -> "Магазин №1")
                     let storeObj = stores.find(st => st.id === (s.store || 'store-1'));
                     let storeTitle = storeObj ? storeObj.name : (s.store || 'Основний магазин');
 
-                    // Розумне візуальне групування партій
                     let isLastOfBatch = (index === arr.length - 1) || (arr[index + 1].batchNum !== s.batchNum);
                     let bNum = parseInt(s.batchNum) || index;
                     let batchClass = (bNum % 2 === 0 ? "batch-even" : "batch-odd") + (isLastOfBatch ? " batch-end" : "");
 
-                    // 2. Додаємо комірку <td> з магазином на 2-ге місце:
                     return `<tr class="${batchClass}">
                         <td>${batchBadge}</td>
                         <td><span style="background: #e8f5e9; color: #1b4332; font-weight: 700; padding: 3px 8px; border-radius: 6px; font-size: 13px;">🏪 ${storeTitle}</span></td>
