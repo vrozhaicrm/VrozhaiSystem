@@ -399,7 +399,7 @@
                 <button class="nav-btn" onclick="switchTab(this, 'sales')">Продажі</button>
                 <button class="nav-btn" onclick="switchTab(this, 'seller-tab')">Продавець</button>
                 <button class="nav-btn" onclick="switchTab(this, 'writeoff-tab')">Списання</button>
-                <button class="nav-btn" onclick="loadFromGoogle(true)" title="Оновити з Google" style="color: #006442;">🔄 Хмара</button>
+                <button class="nav-btn" id="nav-btn-loyalty" onclick="switchTab(this, 'loyalty-tab')" style="display: none; color: #006442; font-weight: 700;">🍏 Лояльність</button>
                 <button class="nav-btn" id="admin-force-reload-btn" onclick="triggerForceReloadAll()" title="Перезавантажити сторінку на всіх пристроях" style="display: none; color: #c62828; font-weight: 700;">⚡ Оновити у всіх</button>
             </nav>
 
@@ -862,6 +862,83 @@
             </table>
         </div>
     </div>
+
+        <!-- ВКЛАДКА "ЛОЯЛЬНІСТЬ" (ТІЛЬКИ ДЛЯ АДМІНІСТРАТОРА) -->
+    <div id="loyalty-tab" class="tab">
+        <div class="section-title">📊 Аналітика програми лояльності та база клієнтів</div>
+
+        <!-- 4 КАРТКИ ПОКАЗНИКІВ -->
+        <div class="kpi-row" style="margin-bottom: 20px;">
+            <!-- Всього клієнтів -->
+            <div class="kpi-card kpi-income">
+                <div class="kpi-header">
+                    <span class="kpi-icon icon-income">👥</span>
+                    <span>Всього зареєстровано</span>
+                </div>
+                <div class="kpi-value"><span id="loyalty-total-clients">0</span></div>
+            </div>
+
+            <!-- Нових за обраний період -->
+            <div class="kpi-card kpi-profit" style="border-width: 2.5px;">
+                <div class="kpi-header">
+                    <span class="kpi-icon icon-profit">✨</span>
+                    <span>Нових за період</span>
+                </div>
+                <div class="kpi-value" style="color: #006442;"><span id="loyalty-period-new-clients">0</span></div>
+            </div>
+
+            <!-- Середній чек клієнтів з карткою -->
+            <div class="kpi-card kpi-profit" style="border-width: 2.5px;">
+                <div class="kpi-header">
+                    <span class="kpi-icon icon-profit">🧾</span>
+                    <span>Середній чек (клуб)</span>
+                </div>
+                <div class="kpi-value" style="color: #006442;"><span id="loyalty-avg-check">0.00</span> грн</div>
+            </div>
+
+            <!-- Бонусний фонд на руках -->
+            <div class="kpi-card kpi-expense">
+                <div class="kpi-header">
+                    <span class="kpi-icon icon-expense">💰</span>
+                    <span>Бонуси на рахунках</span>
+                </div>
+                <div class="kpi-value" style="font-size: 26px;"><span id="loyalty-total-balance">0.00</span> грн</div>
+            </div>
+        </div>
+
+        <!-- ФІЛЬТРИ: ПЕРІОД ТА ПОШУК -->
+        <div class="filter-bar" style="gap: 12px; flex-wrap: wrap;">
+            <label style="font-weight: 500;">Період аналітики:</label>
+            <select id="loyalty-filter-mode" onchange="updateLoyaltyDateInput()">
+                <option value="month" selected>Місяць</option>
+                <option value="day">День</option>
+                <option value="year">Рік</option>
+                <option value="all">За весь час</option>
+            </select>
+            <span id="loyalty-date-input-container"></span>
+
+            <!-- Пошук клієнта за іменем або номером -->
+            <input type="text" id="loyalty-search-input" placeholder="🔍 Пошук за номером або ім'ям..." oninput="renderLoyaltyClientsTable()" style="min-width: 260px; margin-left: auto;">
+        </div>
+
+        <!-- ТАБЛИЦЯ КЛІЄНТІВ -->
+        <div class="section-title" style="margin-top: 20px;">Список учасників клубу</div>
+        <div class="table-card">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Клієнт</th>
+                        <th>Телефон</th>
+                        <th>Баланс бонусів</th>
+                        <th>Дата реєстрації</th>
+                        <th>Покупок за період</th>
+                        <th>Каса за період</th>
+                    </tr>
+                </thead>
+                <tbody id="loyalty-clients-list"></tbody>
+            </table>
+        </div>
+    </div>
         
             <!-- ОСОБИСТИЙ КАБІНЕТ -->
     <div id="profile" class="tab">
@@ -1263,6 +1340,11 @@
                             populateStoreSelectors();
                         }
 
+                        if (res.data.clients) {
+        clients = res.data.clients;
+        localStorage.setItem('clients', JSON.stringify(clients));
+    }
+
                         // Миттєво оновлюємо локальну пам'ять
                         localStorage.setItem('inventory', JSON.stringify(inventory));
                         localStorage.setItem('supplies', JSON.stringify(supplies));
@@ -1534,6 +1616,12 @@ function renderStoresTable() {
                 document.getElementById('user-name-display').innerText = name || 'Користувач';
                 document.getElementById('user-role-display').innerText = (role === 'admin') ? '(Адміністратор)' : '(Продавець)';
 
+                // Показуємо кнопку "Лояльність" ТІЛЬКИ адміну:
+let loyaltyNavBtn = document.getElementById('nav-btn-loyalty');
+if (loyaltyNavBtn) {
+    loyaltyNavBtn.style.display = (role === 'admin') ? 'inline-block' : 'none';
+}
+
                 // --- ДОДАЄМО ВСТАНОВЛЕННЯ ІКОНКИ В ШАПЦІ: ---
                 let avatarEl = document.getElementById('user-avatar-badge');
                 if (avatarEl) {
@@ -1770,6 +1858,7 @@ if (forceReloadBtn) {
         
         let salesViewMode = 'today'; // за замовчуванням показуємо продажі за сьогодні
         let inventory = JSON.parse(localStorage.getItem('inventory')) || {};
+        let clients = JSON.parse(localStorage.getItem('clients')) || [];
         let monthlyBudgets = JSON.parse(localStorage.getItem('monthlyBudgets')) || {};
         let expenses = JSON.parse(localStorage.getItem('expenses')) || [];
         let writeOffs = JSON.parse(localStorage.getItem('writeOffs')) || [];
@@ -1800,6 +1889,11 @@ if (forceReloadBtn) {
         alert("🔒 Вкладка 'Завіз' доступна лише адміністраторам!");
         return;
     }
+
+            if (tabId === 'loyalty-tab' && role !== 'admin') {
+        alert("🔒 Ця вкладка доступна лише адміністраторам!");
+        return;
+    }
             
     document.querySelectorAll('.pill-nav button').forEach(b => b.classList.remove('active'));
     if (btn) btn.classList.add('active');
@@ -1825,6 +1919,9 @@ if (forceReloadBtn) {
     // Якщо відкрили вкладку списання
     if (tabId === 'writeoff-tab') {
         renderWriteOffs();
+    }
+            if (tabId === 'loyalty-tab') {
+        updateLoyaltyDateInput();
     }
 
     if (tabId === 'accounting') {
@@ -3762,6 +3859,7 @@ function editWriteOff(index) {
             
             // Єдиний номер чека для всіх товарів у цій покупці
             let checkId = 'ЧЕК-' + Date.now().toString().slice(-5);
+            let clientPhone = activeLoyaltyClient ? activeLoyaltyClient.phone : "";
 
             itemsToSell.forEach(pos => {
                 let remainingToDeduct = pos.qty;
@@ -3794,6 +3892,7 @@ function editWriteOff(index) {
 
                 history.push({
                     checkId: checkId,
+                    clientPhone: clientPhone,
                     item: pos.item,
                     qty: pos.qty,
                     pricePerKg: pos.pricePerKg,
@@ -4361,6 +4460,147 @@ function filterAccounting() {
         }
 
         checkAuth();
+
+        function updateLoyaltyDateInput() {
+    let mode = document.getElementById('loyalty-filter-mode').value;
+    let container = document.getElementById('loyalty-date-input-container');
+    let now = new Date();
+    let curYear = now.getFullYear();
+    let curMonth = `${curYear}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    let curDay = `${curMonth}-${String(now.getDate()).padStart(2, '0')}`;
+
+    if (mode === 'day') {
+        container.innerHTML = `<input type="date" id="loyalty-filter-date" value="${curDay}" onchange="renderLoyaltyAnalytics()">`;
+    } else if (mode === 'month') {
+        container.innerHTML = `<input type="month" id="loyalty-filter-date" value="${curMonth}" onchange="renderLoyaltyAnalytics()">`;
+    } else if (mode === 'year') {
+        container.innerHTML = `<input type="number" id="loyalty-filter-date" value="${curYear}" min="2020" max="2099" oninput="renderLoyaltyAnalytics()">`;
+    } else {
+        container.innerHTML = `<span style="font-size: 13px; color: #666; font-weight: 500;">Вся історія</span>`;
+    }
+
+    renderLoyaltyAnalytics();
+}
+
+function renderLoyaltyAnalytics() {
+    let mode = document.getElementById('loyalty-filter-mode').value;
+    let inputEl = document.getElementById('loyalty-filter-date');
+    let filterVal = inputEl ? String(inputEl.value).trim() : "";
+
+    // 1. Загальна кількість зареєстрованих
+    document.getElementById('loyalty-total-clients').innerText = clients.length;
+
+    // 2. Загальний бонусний баланс
+    let totalBalance = clients.reduce((sum, c) => sum + (parseFloat(c.balance) || 0), 0);
+    document.getElementById('loyalty-total-balance').innerText = totalBalance.toFixed(2);
+
+    // 3. Кількість нових реєстрацій за період
+    let newClientsCount = 0;
+    clients.forEach(c => {
+        let match = (mode === 'all');
+        if (!match && c.regDate) {
+            let p = parseDateHelper(c.regDate);
+            if (p && filterVal) {
+                if (mode === 'day' && p.yyyy_mm_dd === filterVal) match = true;
+                if (mode === 'month' && p.yyyy_mm === filterVal) match = true;
+                if (mode === 'year' && p.year === filterVal) match = true;
+            }
+        }
+        if (match) newClientsCount++;
+    });
+    document.getElementById('loyalty-period-new-clients').innerText = newClientsCount;
+
+    // 4. Розрахунок середнього чека для клієнтів з карткою
+    let loyaltyChecks = {}; // { checkId: totalSum }
+    let totalLoyaltyRevenue = 0;
+
+    history.forEach(h => {
+        let isLoyaltySale = (h.clientPhone && h.clientPhone !== "") || (h.payType && h.payType.includes("бонус"));
+        if (!isLoyaltySale) return;
+
+        let match = (mode === 'all');
+        if (!match) {
+            let p = parseDateHelper(h.date);
+            if (p && filterVal) {
+                if (mode === 'day' && p.yyyy_mm_dd === filterVal) match = true;
+                if (mode === 'month' && p.yyyy_mm === filterVal) match = true;
+                if (mode === 'year' && p.year === filterVal) match = true;
+            }
+        }
+
+        if (match) {
+            let checkKey = h.checkId || (h.date + '_' + (h.seller || ''));
+            let lineSum = parseFloat(h.totalSum) || (parseFloat(h.qty) * parseFloat(h.pricePerKg)) || 0;
+            loyaltyChecks[checkKey] = (loyaltyChecks[checkKey] || 0) + lineSum;
+            totalLoyaltyRevenue += lineSum;
+        }
+    });
+
+    let checksCount = Object.keys(loyaltyChecks).length;
+    let avgCheck = checksCount > 0 ? (totalLoyaltyRevenue / checksCount) : 0;
+    document.getElementById('loyalty-avg-check').innerText = avgCheck.toFixed(2);
+
+    renderLoyaltyClientsTable();
+}
+
+function renderLoyaltyClientsTable() {
+    let tbody = document.getElementById('loyalty-clients-list');
+    if (!tbody) return;
+    tbody.innerHTML = "";
+
+    let search = (document.getElementById('loyalty-search-input').value || "").toLowerCase().trim();
+    let mode = document.getElementById('loyalty-filter-mode').value;
+    let inputEl = document.getElementById('loyalty-filter-date');
+    let filterVal = inputEl ? String(inputEl.value).trim() : "";
+
+    // Підраховуємо покупки кожного клієнта за обраний період
+    let clientStats = {};
+    history.forEach(h => {
+        if (!h.clientPhone) return;
+        let match = (mode === 'all');
+        if (!match) {
+            let p = parseDateHelper(h.date);
+            if (p && filterVal) {
+                if (mode === 'day' && p.yyyy_mm_dd === filterVal) match = true;
+                if (mode === 'month' && p.yyyy_mm === filterVal) match = true;
+                if (mode === 'year' && p.year === filterVal) match = true;
+            }
+        }
+        if (match) {
+            let phoneDigits = h.clientPhone.replace(/[^0-9]/g, '');
+            if (!clientStats[phoneDigits]) clientStats[phoneDigits] = { orders: new Set(), total: 0 };
+            clientStats[phoneDigits].orders.add(h.checkId || h.date);
+            clientStats[phoneDigits].total += (parseFloat(h.totalSum) || 0);
+        }
+    });
+
+    let filtered = clients.filter(c => {
+        let fullName = `${c.firstName} ${c.lastName}`.toLowerCase();
+        let phone = String(c.phone || "").toLowerCase();
+        return fullName.includes(search) || phone.includes(search);
+    });
+
+    if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#888; padding:20px;">Клієнтів не знайдено</td></tr>`;
+        return;
+    }
+
+    filtered.forEach(c => {
+        let phoneDigits = String(c.phone || "").replace(/[^0-9]/g, '');
+        let stats = clientStats[phoneDigits] || { orders: new Set(), total: 0 };
+        let fullName = `${c.firstName || ""} ${c.lastName && c.lastName !== '-' ? c.lastName : ""}`.trim();
+
+        tbody.innerHTML += `<tr>
+            <td><b>👤 ${fullName || "Без імені"}</b></td>
+            <td><code>${c.phone}</code></td>
+            <td style="font-weight: 700; color: #006442;">${Number(c.balance || 0).toFixed(2)} грн</td>
+            <td><small style="color: #666;">${c.regDate || "-"}</small></td>
+            <td><span style="background: #e8f5e9; color: #1b4332; font-weight: 700; padding: 2px 8px; border-radius: 6px;">${stats.orders.size} чеків</span></td>
+            <td style="font-weight: 700; color: #1b4332;">${stats.total.toFixed(2)} грн</td>
+        </tr>`;
+    });
+}
+        
         // ================= СИСТЕМА ДИСТАНЦІЙНОГО ПЕРЕЗАВАНТАЖЕННЯ =================
         let lastKnownReloadTime = localStorage.getItem('lastKnownReloadTime') || "0";
 
