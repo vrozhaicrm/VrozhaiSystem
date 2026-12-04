@@ -911,13 +911,45 @@
                 <div class="kpi-value" style="color: #006442;"><span id="loyalty-avg-check">0.00</span> грн</div>
             </div>
 
-            <!-- Бонусний фонд на руках -->
+
+        <!-- Бонусний фонд на руках -->
             <div class="kpi-card kpi-expense">
                 <div class="kpi-header">
                     <span class="kpi-icon icon-expense">💰</span>
                     <span>Бонуси на рахунках</span>
                 </div>
                 <div class="kpi-value" style="font-size: 26px;"><span id="loyalty-total-balance">0.00</span> грн</div>
+            </div>
+        </div>
+
+        <!-- 👈 ОСЬ СЮДИ ВСТАВЛЯЄМО ЦЕЙ БЛОК РОЗСИЛКИ: -->
+        <div style="background: #ffffff; border: 1.5px solid #a5d6a7; border-radius: 14px; padding: 18px; margin-bottom: 25px; box-shadow: 0 2px 10px rgba(0,0,0,0.02);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
+                <div style="font-weight: 700; color: #1b4332; font-size: 15px; display: flex; align-items: center; gap: 8px;">
+                    <span>📢 Надіслати повідомлення / акцію всім клієнтам у Telegram</span>
+                </div>
+                <span id="broadcast-recipients-badge" style="font-size: 13px; font-weight: 700; color: #006442; background: #e8f5e9; padding: 4px 12px; border-radius: 8px;">
+                    👥 Отримувачів: 0
+                </span>
+            </div>
+
+            <!-- Швидкі шаблони акцій -->
+            <div style="display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; align-items: center;">
+                <span style="font-size: 13px; color: #666; font-weight: 500;">Швидкі шаблони:</span>
+                <button type="button" class="action-btn" onclick="applyBroadcastTemplate('fresh')" style="font-size: 12.5px; background: #fafaf7;">🍓 Свіжий завіз</button>
+                <button type="button" class="action-btn" onclick="applyBroadcastTemplate('sale')" style="font-size: 12.5px; background: #fafaf7;">🔥 Знижки клубу</button>
+                <button type="button" class="action-btn" onclick="applyBroadcastTemplate('weekend')" style="font-size: 12.5px; background: #fafaf7;">☀️ Вихідні</button>
+                <button type="button" class="action-btn" onclick="document.getElementById('broadcast-message-text').value = ''" style="font-size: 12px; color: #c62828; margin-left: auto;">Очистити</button>
+            </div>
+
+            <!-- Поле тексту -->
+            <textarea id="broadcast-message-text" rows="4" placeholder="Напишіть повідомлення для покупців... Можна використовувати будь-які емодзі 🍓🍊🥑 та переноси рядків!" style="width: 100%; border: 1.5px solid #dcdbd6; border-radius: 10px; padding: 12px 14px; font-size: 14px; font-family: inherit; outline: none; resize: vertical; box-sizing: border-box; background: #fafaf7; line-height: 1.4; margin-bottom: 12px;"></textarea>
+
+            <!-- Кнопка відправки -->
+            <div style="display: flex; justify-content: flex-end; align-items: center;">
+                <button type="button" class="primary-btn" id="broadcast-send-btn" onclick="sendBroadcastToClients()" style="padding: 10px 26px; font-size: 14.5px; display: flex; align-items: center; gap: 8px;">
+                    <span>🚀 Надіслати розсилку клієнтам</span>
+                </button>
             </div>
         </div>
 
@@ -4579,6 +4611,9 @@ function renderLoyaltyAnalytics() {
 
     // 1. Загальна кількість зареєстрованих
     document.getElementById('loyalty-total-clients').innerText = clients.length;
+    let validTgCount = clients.filter(c => c.chatId && String(c.chatId).length > 4).length;
+    let bBadge = document.getElementById('broadcast-recipients-badge');
+    if (bBadge) bBadge.innerText = `👥 Отримувачів у Telegram: ${validTgCount}`;
 
     // 2. Загальний бонусний баланс
     let totalBalance = clients.reduce((sum, c) => sum + (parseFloat(c.balance) || 0), 0);
@@ -4689,6 +4724,60 @@ function renderLoyaltyClientsTable() {
             <td style="font-weight: 700; color: #1b4332;">${stats.total.toFixed(2)} грн</td>
         </tr>`;
     });
+}
+
+        // ================= МАРКЕТИНГОВА РОЗСИЛКА КЛІЄНТАМ =================
+
+function applyBroadcastTemplate(type) {
+    let area = document.getElementById('broadcast-message-text');
+    if (!area) return;
+
+    if (type === 'fresh') {
+        area.value = "🍓 <b>СВІЖИЙ ЗАВІЗ У «ВРОЖАЙ»!</b>\n\nДрузі, щойно приїхали соковиті мандарини, свіжа зелень та стигле авокадо 🥑\n\nЧекаємо вас за вітамінами! Нагадуємо, що за кожну покупку ви отримуєте 1% кешбеку на свій бонусний рахунок 🎁";
+    } else if (type === 'sale') {
+        area.value = "🔥 <b>СПЕЦІАЛЬНА ПРОПОЗИЦІЯ ДЛЯ СВОЇХ!</b>\n\nТільки цього тижня для учасників нашого клубу діють спеціальні приємні ціни на сезонні фрукти та овочі 🍊\n\nЗавітайте та списуйте накопичені бонуси на касі!";
+    } else if (type === 'weekend') {
+        area.value = "☀️ <b>СМАЧНІ ТА ЗДОРОВІ ВИХІДНІ!</b>\n\nПлануєте сімейні вихідні? У «Врожай» завжди свіжі овочі до столу, добірні фрукти та горіхи 🥗\n\nЧекаємо на вас у гості!";
+    }
+}
+
+function sendBroadcastToClients() {
+    let area = document.getElementById('broadcast-message-text');
+    let text = area ? area.value.trim() : "";
+
+    if (!text) {
+        return alert("Будь ласка, введіть текст повідомлення для розсилки!");
+    }
+
+    let validTgCount = clients.filter(c => c.chatId && String(c.chatId).length > 4).length;
+    if (validTgCount === 0) {
+        return alert("У базі ще немає клієнтів із підключеним Telegram-ботом!");
+    }
+
+    if (!confirm(`📢 Ви дійсно бажаєте відправити це повідомлення усім ${validTgCount} клієнтам у Telegram?\n\nЦе повідомлення надійде їм прямо в чат-бот.`)) {
+        return;
+    }
+
+    let btn = document.getElementById('broadcast-send-btn');
+    if (btn) {
+        btn.disabled = true;
+        btn.innerText = "⏳ Відправка розсилки...";
+    }
+
+    // Відправляємо в чергу синхронізації з Google
+    sendToGoogle({
+        type: "broadcast_loyalty",
+        messageText: text
+    });
+
+    setTimeout(() => {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerText = "🚀 Надіслати розсилку клієнтам";
+        }
+        area.value = "";
+        alert(`🎉 Розсилку успішно відправлено!\nПовідомлення зараз доставляється ${validTgCount} клієнтам у Telegram.`);
+    }, 1200);
 }
 
         // ================= РОБОТА З БАЗОЮ ПОСТАЧАЛЬНИКІВ =================
