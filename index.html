@@ -417,9 +417,9 @@
                 <button class="nav-btn" onclick="switchTab(this, 'sales')">Продажі</button>
                 <button class="nav-btn" onclick="switchTab(this, 'seller-tab')">Продавець</button>
                 <button class="nav-btn" onclick="switchTab(this, 'writeoff-tab')">Списання</button>
+                <button class="nav-btn" id="nav-btn-audit" onclick="switchTab(this, 'audit-tab')">⚖️ Переоблік</button>
                 <button class="nav-btn" id="nav-btn-loyalty" onclick="switchTab(this, 'loyalty-tab')" style="display: none;">🍏 Лояльність</button>
                 <button class="nav-btn" id="nav-btn-suppliers" onclick="switchTab(this, 'suppliers-tab')" style="display: none;">🚛 Постачальники</button>
-                <button class="nav-btn" id="admin-force-reload-btn" onclick="triggerForceReloadAll()" title="Перезавантажити сторінку на всіх пристроях" style="display: none; color: #c62828; font-weight: 700;">⚡ Оновити у всіх</button>
             </nav>
         </div>
 
@@ -878,6 +878,12 @@
         </div>
     </div>
 
+        <!-- ВКЛАДКА "ПЕРЕОБЛІК" (КАРКАС) -->
+    <div id="audit-tab" class="tab">
+        <div class="section-title">⚖️ Швидка інвентаризація (Переоблік)</div>
+        <p style="color: #666; font-size: 14px;">Розділ готовий до наповнення логікою зважування та ревізії.</p>
+    </div>
+
         <!-- ВКЛАДКА "ЛОЯЛЬНІСТЬ" (ТІЛЬКИ ДЛЯ АДМІНІСТРАТОРА) -->
     <div id="loyalty-tab" class="tab">
         <div class="section-title">📊 Аналітика програми лояльності та база клієнтів</div>
@@ -1042,13 +1048,22 @@
     <div id="profile" class="tab">
         <div class="section-title">Особистий кабінет</div>
 
-        <!-- КАРТКА КОРИСТУВАЧА -->
-        <div class="table-card" style="padding: 20px; display: flex; align-items: center; gap: 15px; margin-bottom: 25px;">
-            <div class="avatar-circle" id="profile-avatar-badge" style="width: 52px; height: 52px; font-size: 26px;">👤</div>
-            <div>
-                <h3 style="margin: 0; color: #1b4332; font-size: 18px;" id="profile-user-title">Користувач</h3>
-                <span style="font-size: 14px; color: #666;" id="profile-role-title">Роль у системі</span>
+        <!-- КАРТКА КОРИСТУВАЧА З КНОПКОЮ ОНОВЛЕННЯ ДЛЯ АДМІНА -->
+        <div class="table-card" style="padding: 18px 24px; display: flex; justify-content: space-between; align-items: center; gap: 15px; margin-bottom: 25px; flex-wrap: wrap;">
+            <div style="display: flex; align-items: center; gap: 15px;">
+                <div class="avatar-circle" id="profile-avatar-badge" style="width: 52px; height: 52px; font-size: 26px;">👤</div>
+                <div>
+                    <h3 style="margin: 0; color: #1b4332; font-size: 18px;" id="profile-user-title">Користувач</h3>
+                    <span style="font-size: 14px; color: #666;" id="profile-role-title">Роль у системі</span>
+                </div>
             </div>
+
+            <!-- ПЕРЕНЕСЕНА КНОПКА (ВИДИМА ТІЛЬКИ ДЛЯ АДМІНІСТРАТОРА) -->
+            <button id="admin-force-reload-btn" type="button" onclick="triggerForceReloadAll()" 
+                    style="display: none; background: #fffafa; border: 1.5px solid #ffcdd2; color: #c62828; padding: 10px 18px; border-radius: 10px; font-size: 13.5px; font-weight: 700; cursor: pointer; transition: all 0.2s;"
+                    title="Примусово оновити сторінку на планшетах усіх продавців мережі">
+                ⚡ Оновити систему у всіх
+            </button>
         </div>
 
         <!-- БЛОК АНАЛІТИКИ: ДОСТУПНИЙ ТІЛЬКИ ДЛЯ АДМІНІСТРАТОРА -->
@@ -2069,6 +2084,12 @@ if (forceReloadBtn) {
                 }
             }
             // --------------------------------------------------------
+
+            // Кнопка оновлення у всіх: ТІЛЬКИ ДЛЯ АДМІНІСТРАТОРА
+            let forceReloadBtn = document.getElementById('admin-force-reload-btn');
+            if (forceReloadBtn) {
+                forceReloadBtn.style.display = (role === 'admin') ? 'inline-block' : 'none';
+            }
 
             let adminBlock = document.getElementById('admin-analytics-block');
             let sellerBlock = document.getElementById('seller-restricted-block');
