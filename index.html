@@ -3742,7 +3742,12 @@ function calcWriteOffLoss() {
             
             updateUI();
             renderWriteOffs();
-            alert(`🗑️ Товар "${item.toUpperCase()}" (${qty} кг) успішно списано на суму ${calculatedCost.toFixed(2)} грн!`);
+            let currentRole = sessionStorage.getItem('userRole') || localStorage.getItem('userRole') || 'seller';
+            if (currentRole === 'admin') {
+                alert(`🗑️ Товар "${item.toUpperCase()}" (${qty} кг) успішно списано на суму ${calculatedCost.toFixed(2)} грн!`);
+            } else {
+                alert(`🗑️ Товар "${item.toUpperCase()}" (${qty} кг) успішно списано!`);
+            }
         }
 
         // ВИДАЛЕННЯ СПИСАННЯ (ПОВЕРНЕННЯ ТОВАРУ НА СКЛАД)
