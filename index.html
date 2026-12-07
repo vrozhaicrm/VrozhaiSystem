@@ -1272,7 +1272,7 @@
             <!-- ================= 4. БЛОК: ПЛАН ТА ЗАРПЛАТА ПРОДАВЦЯ ================= -->
             <div class="admin-section-box">
                 <div class="admin-section-header">
-                    <span>🎯 Щоденний план та зарплата продавця (3 ступені)</span>
+                    <span>🎯 Щоденний план та зарплата продавця (4 ступені)</span>
                     <span id="plan-status-badge" style="font-size: 13px; font-weight: 600; color: #006442; background: #e8f5e9; padding: 5px 12px; border-radius: 8px;">
                         Встановлено тариф
                     </span>
@@ -1284,15 +1284,15 @@
 
                 <div style="display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 20px;">
                     <!-- Ступінь 1 (від 0 грн) -->
-                    <div style="flex: 1; min-width: 220px; background: #fafaf7; border: 1.5px solid #e0dfd9; border-radius: 14px; padding: 18px;">
-                        <div style="font-weight: 700; color: #1b4332; margin-bottom: 8px; font-size: 15px;">🥉 Ступінь 1 (Базова ставка)</div>
+                    <div style="flex: 1; min-width: 200px; background: #fafaf7; border: 1.5px solid #e0dfd9; border-radius: 14px; padding: 18px;">
+                        <div style="font-weight: 700; color: #1b4332; margin-bottom: 8px; font-size: 15px;">🥉 Ступінь 1 (Базова)</div>
                         <div style="font-size: 13px; color: #666; margin-bottom: 12px;">Денна каса: <b>від 0 грн</b></div>
                         <label style="font-size: 13px; font-weight: 600; color: #444; display: block; margin-bottom: 5px;">Зарплата за день (грн):</label>
                         <input type="number" id="plan-t1-salary" placeholder="напр: 500" style="width: 100%;">
                     </div>
 
                     <!-- Ступінь 2 -->
-                    <div style="flex: 1; min-width: 220px; background: #fafaf7; border: 1.5px solid #e0dfd9; border-radius: 14px; padding: 18px;">
+                    <div style="flex: 1; min-width: 200px; background: #fafaf7; border: 1.5px solid #e0dfd9; border-radius: 14px; padding: 18px;">
                         <div style="font-weight: 700; color: #1b4332; margin-bottom: 8px; font-size: 15px;">🥈 Ступінь 2 (Стандарт)</div>
                         <label style="font-size: 13px; font-weight: 600; color: #444; display: block; margin-bottom: 5px;">Денна каса від (грн):</label>
                         <input type="number" id="plan-t2-min" placeholder="напр: 5000" style="width: 100%; margin-bottom: 10px;">
@@ -1301,12 +1301,21 @@
                     </div>
 
                     <!-- Ступінь 3 -->
-                    <div style="flex: 1; min-width: 220px; background: #fafaf7; border: 1.5px solid #e0dfd9; border-radius: 14px; padding: 18px;">
+                    <div style="flex: 1; min-width: 200px; background: #fafaf7; border: 1.5px solid #e0dfd9; border-radius: 14px; padding: 18px;">
                         <div style="font-weight: 700; color: #1b4332; margin-bottom: 8px; font-size: 15px;">🥇 Ступінь 3 (Преміум)</div>
                         <label style="font-size: 13px; font-weight: 600; color: #444; display: block; margin-bottom: 5px;">Денна каса від (грн):</label>
                         <input type="number" id="plan-t3-min" placeholder="напр: 8000" style="width: 100%; margin-bottom: 10px;">
                         <label style="font-size: 13px; font-weight: 600; color: #444; display: block; margin-bottom: 5px;">Зарплата за день (грн):</label>
                         <input type="number" id="plan-t3-salary" placeholder="напр: 1200" style="width: 100%;">
+                    </div>
+
+                    <!-- Ступінь 4 -->
+                    <div style="flex: 1; min-width: 200px; background: #f4faf5; border: 1.5px solid #a5d6a7; border-radius: 14px; padding: 18px;">
+                        <div style="font-weight: 700; color: #006442; margin-bottom: 8px; font-size: 15px;">💎 Ступінь 4 (Максимум)</div>
+                        <label style="font-size: 13px; font-weight: 600; color: #444; display: block; margin-bottom: 5px;">Денна каса від (грн):</label>
+                        <input type="number" id="plan-t4-min" placeholder="напр: 12000" style="width: 100%; margin-bottom: 10px;">
+                        <label style="font-size: 13px; font-weight: 600; color: #444; display: block; margin-bottom: 5px;">Зарплата за день (грн):</label>
+                        <input type="number" id="plan-t4-salary" placeholder="напр: 1600" style="width: 100%;">
                     </div>
                 </div>
 
@@ -2229,12 +2238,9 @@ if (forceReloadBtn) {
         // ОТРИМАННЯ ТАРИФУ, ЯКИЙ ДІЯВ НА КОНКРЕТНУ ДАТУ (YYYY-MM-DD)
         function getPlanForDate(targetDateYMD) {
             if (salaryPlans.length === 0) {
-                // Стандартний тариф за замовчуванням
-                return { t1_salary: 500, t2_min: 5000, t2_salary: 800, t3_min: 8000, t3_salary: 1200 };
+                return { t1_salary: 500, t2_min: 5000, t2_salary: 800, t3_min: 8000, t3_salary: 1200, t4_min: 0, t4_salary: 0 };
             }
-            // Сортуємо плани від найновішого до найстарішого
             let sorted = salaryPlans.slice().sort((a, b) => b.date.localeCompare(a.date));
-            // Знаходимо перший план, дата якого менша або дорівнює потрібному дню
             let active = sorted.find(p => p.date <= targetDateYMD);
             return active || sorted[sorted.length - 1];
         }
@@ -2250,6 +2256,8 @@ if (forceReloadBtn) {
             document.getElementById('plan-t2-salary').value = currentPlan.t2_salary || "";
             document.getElementById('plan-t3-min').value = currentPlan.t3_min || "";
             document.getElementById('plan-t3-salary').value = currentPlan.t3_salary || "";
+            document.getElementById('plan-t4-min').value = (currentPlan.t4_min && currentPlan.t4_min > 0) ? currentPlan.t4_min : "";
+            document.getElementById('plan-t4-salary').value = (currentPlan.t4_salary && currentPlan.t4_salary > 0) ? currentPlan.t4_salary : "";
 
             let badge = document.getElementById('plan-status-badge');
             if (badge && currentPlan.date) {
@@ -2257,24 +2265,32 @@ if (forceReloadBtn) {
             }
         }
 
-        // ЗБЕРЕЖЕННЯ ПЛАНУ З ФІКСАЦІЄЮ СЬОГОДНІШНЬОЇ ДАТИ
+        // ЗБЕРЕЖЕННЯ ПЛАНУ З ФІКСАЦІЄЮ СЬОГОДНІШНЬОЇ ДАТИ (МИНУЛІ ПЛАНИ НЕ ЗАЧІПАЮТЬСЯ)
         function saveSalaryPlan() {
             let t1_salary = parseFloat(document.getElementById('plan-t1-salary').value) || 0;
             let t2_min = parseFloat(document.getElementById('plan-t2-min').value) || 0;
             let t2_salary = parseFloat(document.getElementById('plan-t2-salary').value) || 0;
             let t3_min = parseFloat(document.getElementById('plan-t3-min').value) || 0;
             let t3_salary = parseFloat(document.getElementById('plan-t3-salary').value) || 0;
+            let t4_min = parseFloat(document.getElementById('plan-t4-min').value) || 0;
+            let t4_salary = parseFloat(document.getElementById('plan-t4-salary').value) || 0;
 
             if (t2_min <= 0 || t3_min <= t2_min || t1_salary < 0 || t2_salary <= t1_salary || t3_salary <= t2_salary) {
-                return alert("Будь ласка, перевірте цифри! План та зарплата для Ступеня 3 мають бути вищими, ніж для Ступеня 2, а Ступінь 2 — вищим за Ступінь 1.");
+                return alert("Будь ласка, перевірте цифри! Кожен наступний ступінь (каса та зарплата) має бути вищим за попередній.");
+            }
+
+            // Якщо заповнено хоча б одне поле 4-го ступеня — перевіряємо, щоб він був вищим за 3-й
+            if (t4_min > 0 || t4_salary > 0) {
+                if (t4_min <= t3_min || t4_salary <= t3_salary) {
+                    return alert("Для 4-го ступеня поріг каси та зарплата мають бути вищими, ніж для 3-го ступеня!");
+                }
             }
 
             let now = new Date();
             let todayYMD = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
-            // Якщо сьогодні вже зберігали — оновлюємо сьогоднішній план, якщо новий день — додаємо новий запис в історію
             let existingIndex = salaryPlans.findIndex(p => p.date === todayYMD);
-            let newPlan = { date: todayYMD, t1_salary, t2_min, t2_salary, t3_min, t3_salary };
+            let newPlan = { date: todayYMD, t1_salary, t2_min, t2_salary, t3_min, t3_salary, t4_min, t4_salary };
 
             if (existingIndex >= 0) {
                 salaryPlans[existingIndex] = newPlan;
@@ -2284,25 +2300,40 @@ if (forceReloadBtn) {
 
             localStorage.setItem('salaryPlans', JSON.stringify(salaryPlans));
             
-            // ВІДПРАВЛЯЄМО ПЛАН У GOOGLE ТАБЛИЦЮ:
             sendToGoogle({
                 type: "sync_salary_plans",
                 plans: salaryPlans
             });
 
             loadSalaryPlanInputs();
-            alert("🎯 План мотивації успішно збережено! Він діятиме, починаючи з сьогоднішнього дня.");
+            alert("🎯 План мотивації успішно збережено! Він діятиме, починаючи з сьогоднішнього дня. Минулі дні залишилися без змін.");
         }
 
-        // РОЗРАХУНОК ЗАРПЛАТИ ЗА КАСУ ТА ТАРИФНИЙ ПЛАН
+        // РОЗРАХУНОК ЗАРПЛАТИ ЗА КАСУ ТА ТАРИФНИЙ ПЛАН (ПІДТРИМУЄ І СТАРІ 3 СТУПЕНІ, І НОВІ 4 СТУПЕНІ)
         function calculateTierResult(revenue, plan) {
-            let t1_sal = plan.t1_salary || 0;
-            let t2_min = plan.t2_min || 0;
-            let t2_sal = plan.t2_salary || 0;
-            let t3_min = plan.t3_min || 0;
-            let t3_sal = plan.t3_salary || 0;
+            let t1_sal = parseFloat(plan.t1_salary) || 0;
+            let t2_min = parseFloat(plan.t2_min) || 0;
+            let t2_sal = parseFloat(plan.t2_salary) || 0;
+            let t3_min = parseFloat(plan.t3_min) || 0;
+            let t3_sal = parseFloat(plan.t3_salary) || 0;
+            let t4_min = parseFloat(plan.t4_min) || 0;
+            let t4_sal = parseFloat(plan.t4_salary) || 0;
 
-            if (t3_min > 0 && revenue >= t3_min) {
+            if (t4_min > 0 && t4_sal > 0 && revenue >= t4_min) {
+                return {
+                    tierName: "💎 Ступінь 4",
+                    salary: t4_sal,
+                    nextInfo: "Максимальний рівень досягнуто! 🚀"
+                };
+            } else if (t3_min > 0 && revenue >= t3_min) {
+                if (t4_min > 0 && t4_sal > 0) {
+                    let diff4 = (t4_min - revenue).toFixed(2);
+                    return {
+                        tierName: "🥇 Ступінь 3",
+                        salary: t3_sal,
+                        nextInfo: `Ще ${diff4} грн до 💎 Ступеня 4 (+${t4_sal - t3_sal} грн)`
+                    };
+                }
                 return {
                     tierName: "🥇 Ступінь 3",
                     salary: t3_sal,
@@ -2313,7 +2344,7 @@ if (forceReloadBtn) {
                 return {
                     tierName: "🥈 Ступінь 2",
                     salary: t2_sal,
-                    nextInfo: `Ще ${diff} грн до 🥇 Ступеня 3 (+${t3_sal - t2_sal} грн)`
+                    nextInfo: t3_min > 0 ? `Ще ${diff} грн до 🥇 Ступеня 3 (+${t3_sal - t2_sal} грн)` : "Рівень 2"
                 };
             } else {
                 let diff = (t2_min > 0 ? (t2_min - revenue).toFixed(2) : 0);
