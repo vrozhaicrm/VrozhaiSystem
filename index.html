@@ -899,6 +899,9 @@
                 <tbody id="writeoff-list"></tbody>
             </table>
         </div>
+        <div style="text-align: center; margin-top: 15px;">
+            <button id="load-more-btn-writeoffs" class="action-btn" onclick="loadMoreWriteOffs()" style="display:none; padding: 8px 18px; font-weight: 600;">Завантажити ще</button>
+        </div>
     </div>
 
         <!-- ВКЛАДКА "ПЕРЕОБЛІК" (КАРКАС) -->
@@ -2025,12 +2028,19 @@ if (forceReloadBtn) {
         let history = JSON.parse(localStorage.getItem('history')) || [];
         let supplies = JSON.parse(localStorage.getItem('supplies')) || [];
         let salesLimit = 30;
+        let writeOffsLimit = 30;
         let users = JSON.parse(localStorage.getItem('users')) || [];
 
         function loadMoreSales() {
             salesLimit += 30;
             updateUI();
         }
+
+        function loadMoreWriteOffs() {
+            writeOffsLimit += 30;
+            renderWriteOffs();
+        }
+        let users = JSON.parse(localStorage.getItem('users')) || [];
 
         function showTab(tabId) {
             document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
@@ -3871,11 +3881,10 @@ function editWriteOff(index) {
     alert("✅ Списання успішно оновлено!");
 }
 
-        // ВІДОБРАЖЕННЯ ТАБЛИЦІ СПИСАНЬ (ПРИХОВУВАННЯ СОБІВАРТОСТІ ВІД ПРОДАВЦЯ)
+        // ВІДОБРАЖЕННЯ ТАБЛИЦІ СПИСАНЬ (ПО 30 ЗАПИСІВ + КНОПКА "ЩЕ", ПРИХОВУВАННЯ СОБІВАРТОСТІ ВІД ПРОДАВЦЯ)
         function renderWriteOffs() {
             let tbody = document.getElementById('writeoff-list');
             if (!tbody) return;
-            tbody.innerHTML = "";
 
             // Перевіряємо роль: адмін чи звичайний продавець
             let currentRole = sessionStorage.getItem('userRole') || localStorage.getItem('userRole') || 'seller';
@@ -3896,12 +3905,13 @@ function editWriteOff(index) {
             let woSelect = document.getElementById('wo-item');
             if (woSelect) {
                 let cur = woSelect.value;
-                woSelect.innerHTML = '<option value="">-- Оберіть товар для списання --</option>';
+                let optsHtml = '<option value="">-- Оберіть товар для списання --</option>';
                 for (let it in inventory) {
                     if (inventory[it].kg > 0) {
-                        woSelect.innerHTML += `<option value="${it}">${it.toUpperCase()} (залишок: ${inventory[it].kg} кг)</option>`;
+                        optsHtml += `<option value="${it}">${it.toUpperCase()} (залишок: ${inventory[it].kg} кг)</option>`;
                     }
                 }
+                woSelect.innerHTML = optsHtml;
                 if (cur) woSelect.value = cur;
             }
 
@@ -3910,18 +3920,23 @@ function editWriteOff(index) {
                 ? writeOffs.filter(w => (w.store || 'store-1') === activeStore) 
                 : writeOffs;
 
+            // Загальну суму рахуємо по ВСІХ списаннях філії (незалежно від ліміту 30 рядків)
             let totalLossSum = 0;
             let totalLossKg = 0;
+            filteredWo.forEach(wo => {
+                totalLossSum += parseFloat(wo.totalLoss) || 0;
+                totalLossKg += parseFloat(wo.qty) || 0;
+            });
 
             let colSpanCount = isAdmin ? 8 : 6;
+            let visibleWo = filteredWo.slice().reverse().slice(0, writeOffsLimit);
 
-            if (filteredWo.length === 0) {
+            if (visibleWo.length === 0) {
                 tbody.innerHTML = `<tr><td colspan="${colSpanCount}" style="text-align: center; color: #888; padding: 25px;">Списаного товару немає</td></tr>`;
             } else {
-                filteredWo.slice().reverse().forEach((wo, idx) => {
+                let rowsHtml = "";
+                visibleWo.forEach(wo => {
                     let realIndex = writeOffs.indexOf(wo);
-                    totalLossSum += parseFloat(wo.totalLoss) || 0;
-                    totalLossKg += parseFloat(wo.qty) || 0;
 
                     // Якщо адмін — показуємо собівартість і суму збитку, якщо продавець — НЕ показуємо:
                     let financialCells = isAdmin ? `
@@ -3929,7 +3944,7 @@ function editWriteOff(index) {
                         <td style="font-weight: 800; color: #c62828;">-${parseFloat(wo.totalLoss).toFixed(2)} грн</td>
                     ` : '';
 
-                    tbody.innerHTML += `<tr>
+                    rowsHtml += `<tr>
                         <td><small style="color: #555; font-weight: 500;">${formatDateTime(wo.date)}</small></td>
                         <td><b>${wo.item.toUpperCase()}</b></td>
                         <td><span style="color: #c62828; font-weight: 700;">-${wo.qty} кг</span></td>
@@ -3942,6 +3957,13 @@ function editWriteOff(index) {
                         </td>
                     </tr>`;
                 });
+                tbody.innerHTML = rowsHtml;
+            }
+
+            // Показуємо або ховаємо кнопку "Завантажити ще"
+            let loadMoreBtn = document.getElementById('load-more-btn-writeoffs');
+            if (loadMoreBtn) {
+                loadMoreBtn.style.display = (filteredWo.length > writeOffsLimit) ? "inline-block" : "none";
             }
 
             // У верхньому бейджі продавцю показуємо лише списані кг (без грошей), а адміну — повну суму:
@@ -3952,7 +3974,6 @@ function editWriteOff(index) {
                     : `Всього списано: ${totalLossKg.toFixed(3)} кг`;
             }
         }
-
         // НАПОВНЕННЯ СПИСКУ ТОВАРІВ (З ЗАЛИШКАМИ В ДУЖКАХ ТА СОРТУВАННЯМ А-Я)
         function fillItemOptions(selectEl) {
             let cur = selectEl.value;
