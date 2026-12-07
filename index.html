@@ -521,7 +521,11 @@
                     <input type="text" class="sup-item" list="products-datalist" oninput="onSelectSupplyItem(this)" placeholder="Почніть вводити назву..." style="min-width: 170px;">
                     <input type="number" class="sup-qty" placeholder="Кг" oninput="calcSupplyTotals()" style="width: 95px;">
                     <input type="number" class="sup-price" placeholder="Ціна покупки (грн/кг)" oninput="calcSupplyTotals()" style="width: 160px;">
-                    <input type="number" class="sup-sell-price" placeholder="Рек. ціна (грн/кг)" style="width: 160px;">
+                    <input type="number" class="sup-sell-price" placeholder="Рек. ціна (грн/кг)" oninput="calcSupplyTotals()" style="width: 160px;">
+                    <input type="text" class="sup-margin-price" placeholder="Маржа 35%: —" readonly 
+                           onclick="applyMarginPrice(this)"
+                           style="background: #e8f5e9; border: 1.5px solid #a5d6a7; width: 175px; cursor: pointer; font-weight: 700; color: #006442;" 
+                           title="Рекомендована ціна при маржі 35% з урахуванням списань (натисніть, щоб підставити)">
                     <input type="text" class="sup-row-total" placeholder="0.00 грн" readonly 
                            style="background: #fbfbf9; width: 120px; cursor: not-allowed; font-weight: 700; color: #333;" title="Вартість цієї позиції">
                 </div>
@@ -3179,14 +3183,17 @@ function selectLatestSupplyBatch(force = false) {
                 <input type="text" class="sup-item" list="products-datalist" oninput="onSelectSupplyItem(this)" placeholder="Почніть вводити назву..." style="min-width: 170px;">
                 <input type="number" class="sup-qty" placeholder="Кг" oninput="calcSupplyTotals()" style="width: 95px;">
                 <input type="number" class="sup-price" placeholder="Ціна покупки (грн/кг)" oninput="calcSupplyTotals()" style="width: 160px;">
-                <input type="number" class="sup-sell-price" placeholder="Рек. ціна (грн/кг)" style="width: 160px;">
+                <input type="number" class="sup-sell-price" placeholder="Рек. ціна (грн/кг)" oninput="calcSupplyTotals()" style="width: 160px;">
+                <input type="text" class="sup-margin-price" placeholder="Маржа 35%: —" readonly 
+                       onclick="applyMarginPrice(this)"
+                       style="background: #e8f5e9; border: 1.5px solid #a5d6a7; width: 175px; cursor: pointer; font-weight: 700; color: #006442;" 
+                       title="Рекомендована ціна при маржі 35% з урахуванням списань (натисніть, щоб підставити)">
                 <input type="text" class="sup-row-total" placeholder="0.00 грн" readonly 
                        style="background: #fbfbf9; width: 120px; cursor: not-allowed; font-weight: 700; color: #333;">
                 <button type="button" onclick="removeSupplyRow(this)" style="background: #fff; border: 1px solid #ffcdd2; color: #d32f2f; border-radius: 6px; padding: 6px 10px; cursor: pointer;" title="Видалити цей рядок">✖</button>
             `;
             container.appendChild(div);
         }
-
         // ВИДАЛЕННЯ РЯДКА З ФОРМИ ЗАВОЗУ
         function removeSupplyRow(btn) {
             btn.parentElement.remove();
@@ -3194,15 +3201,49 @@ function selectLatestSupplyBatch(force = false) {
         }
 
         // ПІДРАХУНОК СУМИ ВСЬОГО ЗАВОЗУ
+        // Підстановка розрахованої ціни по кліку на зелене поле
+        function applyMarginPrice(el) {
+            if (!el || !el.dataset.recPrice) return;
+            let row = el.closest('.supply-item-row');
+            if (!row) return;
+            let sellInput = row.querySelector('.sup-sell-price');
+            if (sellInput) sellInput.value = el.dataset.recPrice;
+        }
+
+        // ПІДРАХУНОК СУМИ ВСЬОГО ЗАВОЗУ ТА РЕКОМЕНДОВАНОЇ ЦІНИ З МАРЖЕЮ 35%
         function calcSupplyTotals() {
             let rows = document.querySelectorAll('.supply-item-row');
             let grandTotal = 0;
+            let wasteStatsMap = (typeof getClosedBatchesWasteStats === 'function') ? getClosedBatchesWasteStats() : {};
+
             rows.forEach(r => {
+                let itemName = (r.querySelector('.sup-item') ? r.querySelector('.sup-item').value : '').trim().toLowerCase();
                 let qty = parseFloat(r.querySelector('.sup-qty').value) || 0;
                 let price = parseFloat(r.querySelector('.sup-price').value) || 0;
                 let lineTotal = qty * price;
                 r.querySelector('.sup-row-total').value = (lineTotal > 0) ? `${lineTotal.toFixed(2)} грн` : "";
                 grandTotal += lineTotal;
+
+                // Розрахунок рекомендованої ціни (маржа 35% + % списання)
+                let marginEl = r.querySelector('.sup-margin-price');
+                if (marginEl) {
+                    if (price > 0) {
+                        let ws = wasteStatsMap[itemName];
+                        let wastePct = (ws && ws.avgPct !== null) ? ws.avgPct : 0;
+                        let safeWaste = Math.min(Math.max(wastePct, 0), 95) / 100;
+
+                        let effectiveCost = price / (1 - safeWaste);
+                        let recPrice = effectiveCost / 0.65; // маржа 35%
+
+                        marginEl.value = `35%: ${recPrice.toFixed(2)} грн`;
+                        marginEl.dataset.recPrice = recPrice.toFixed(2);
+                        marginEl.title = `Закупка: ${price.toFixed(2)} грн | Списання: ${wastePct}% | Ефект. собівартість: ${effectiveCost.toFixed(2)} грн\nНатисніть, щоб підставити ${recPrice.toFixed(2)} грн у ціну продажу`;
+                    } else {
+                        marginEl.value = "";
+                        marginEl.dataset.recPrice = "";
+                        marginEl.title = "Рекомендована ціна при маржі 35% з урахуванням списань";
+                    }
+                }
             });
             let preview = document.getElementById('supply-total-preview');
             if (preview) preview.value = (grandTotal > 0) ? `Разом: ${grandTotal.toFixed(2)} грн` : "";
@@ -3290,7 +3331,11 @@ function selectLatestSupplyBatch(force = false) {
                     <input type="text" class="sup-item" list="products-datalist" oninput="onSelectSupplyItem(this)" placeholder="Почніть вводити назву..." style="min-width: 170px;">
                     <input type="number" class="sup-qty" placeholder="Кг" oninput="calcSupplyTotals()" style="width: 95px;">
                     <input type="number" class="sup-price" placeholder="Ціна покупки (грн/кг)" oninput="calcSupplyTotals()" style="width: 160px;">
-                    <input type="number" class="sup-sell-price" placeholder="Рек. ціна (грн/кг)" style="width: 160px;">
+                    <input type="number" class="sup-sell-price" placeholder="Рек. ціна (грн/кг)" oninput="calcSupplyTotals()" style="width: 160px;">
+                    <input type="text" class="sup-margin-price" placeholder="Маржа 35%: —" readonly 
+                           onclick="applyMarginPrice(this)"
+                           style="background: #e8f5e9; border: 1.5px solid #a5d6a7; width: 175px; cursor: pointer; font-weight: 700; color: #006442;" 
+                           title="Рекомендована ціна при маржі 35% з урахуванням списань (натисніть, щоб підставити)">
                     <input type="text" class="sup-row-total" placeholder="0.00 грн" readonly 
                            style="background: #fbfbf9; width: 120px; cursor: not-allowed; font-weight: 700; color: #333;">
                 </div>
