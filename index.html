@@ -463,6 +463,7 @@
                     <th>Критична к-сть</th>
                     <th>Рек. ціна продажу</th>
                     <th>Орієнтовна каса</th>
+                    <th id="stock-waste-col-header" style="display: none;">Середній % списання</th>
                     <th>Дії</th>
                 </tr>
             </thead>
@@ -2705,6 +2706,17 @@ function selectLatestSupplyBatch(force = false) {
             let stockDateEl = document.querySelector('#filter-stock-date-container input');
             let stockDateVal = stockDateEl ? String(stockDateEl.value).trim() : "";
 
+            // Перевіряємо роль користувача один раз перед циклом
+            let currentRole = sessionStorage.getItem('userRole') || localStorage.getItem('userRole') || 'seller';
+            let isAdmin = (currentRole === 'admin');
+
+            // Показуємо заголовок колонки "% списання" ТІЛЬКИ адміну
+            let wasteHeaderEl = document.getElementById('stock-waste-col-header');
+            if (wasteHeaderEl) wasteHeaderEl.style.display = isAdmin ? '' : 'none';
+
+            // Один раз рахуємо середній % списань по закритих партіях FIFO (тільки для адміна)
+            let wasteStatsMap = isAdmin ? getClosedBatchesWasteStats() : {};
+
             // Сортуємо товари в алфавітному порядку українською мовою (від А до Я):
             let sortedItems = Object.keys(inventory).sort((a, b) => a.localeCompare(b, 'uk', { sensitivity: 'base' }));
 
@@ -2741,20 +2753,42 @@ function selectLatestSupplyBatch(force = false) {
                 let colorStyle = isCritical ? "color: #c62828; font-weight: bold;" : "";
                 let warningBadge = isCritical ? `<span style="background: #ffebee; color: #c62828; font-size: 11px; padding: 2px 6px; border-radius: 4px; margin-left: 5px;">⚠️ Мало</span>` : "";
 
-                // 2. ВАШ БЛОК ЗІ СКРІНА (ПОВНІСТЮ ЗБЕРЕЖЕНО):
-                // Перевірка ролі користувача для можливості редагування
-                let currentRole = sessionStorage.getItem('userRole') || localStorage.getItem('userRole') || 'seller';
-                let critCellHTML = (currentRole === 'admin') 
+                // 2. Критична кількість (редагує тільки адмін)
+                let critCellHTML = isAdmin 
                     ? `<td style="cursor: pointer;" onclick="setCriticalQty('${item}')" title="Натисніть, щоб встановити критичну кількість"><b>${critKg} кг</b> <small style="color: #006442;">✏️</small></td>`
                     : `<td>${critKg} кг</td>`;
 
-                // 3. Формуємо рядок таблиці (виводимо cleanKg замість data.kg):
+                // 3. Колонка середнього % списання (відображається ТІЛЬКИ для адміна)
+                let wasteCellHTML = '';
+                if (isAdmin) {
+                    let ws = wasteStatsMap[item];
+                    if (ws && ws.avgPct !== null) {
+                        let pct = ws.avgPct;
+                        let bg = '#e8f5e9', col = '#006442'; // < 5% — норма (зелений)
+                        if (pct >= 12) { bg = '#ffebee'; col = '#c62828'; }      // >= 12% — критично (червоний)
+                        else if (pct >= 5) { bg = '#fff3e0'; col = '#e65100'; }  // 5–12% — увага (помаранчевий)
+
+                        let tooltip = `Закритих партій: ${ws.closedCount} шт.\nПродано: ${ws.closedSoldKg} кг | Списано: ${ws.closedWasteKg} кг`;
+                        wasteCellHTML = `<td title="${tooltip}">
+                            <span style="background: ${bg}; color: ${col}; padding: 3px 8px; border-radius: 6px; font-weight: 700; font-size: 13px;">${pct}%</span>
+                            <small style="color: #888; display: block; font-size: 11px; margin-top: 2px;">${ws.closedCount} парт.</small>
+                        </td>`;
+                    } else {
+                        let prelimText = (ws && ws.prelimPct !== null)
+                            ? `Попередньо по поточній незакритій партії: ~${ws.prelimPct}%`
+                            : 'Ще не було повністю проданих партій';
+                        wasteCellHTML = `<td title="${prelimText}"><span style="color: #999; font-size: 12px;">⏳ в процесі</span></td>`;
+                    }
+                }
+
+                // 4. Формуємо рядок таблиці
                 list.innerHTML += `<tr>
                     <td>${item.toUpperCase()}</td>
                     <td style="${colorStyle}">${cleanKg} кг ${warningBadge}</td>
                     ${critCellHTML}
                     <td><b>${sellPrice.toFixed(2)} грн</b></td>
                     <td style="color: #2e7d32; font-weight: bold;">${itemTotalWorth.toFixed(2)} грн</td>
+                    ${wasteCellHTML}
                     <td>
                         <button onclick="editItem('${item}')">Ред.</button>
                         <button onclick="deleteItem('${item}')" style="color:red">Видалити</button>
@@ -2931,6 +2965,115 @@ function selectLatestSupplyBatch(force = false) {
             localStorage.setItem('inventory', JSON.stringify(inventory));
             localStorage.setItem('history', JSON.stringify(history));
             localStorage.setItem('supplies', JSON.stringify(supplies));
+        }
+
+        // 1. Преобразование даты формата "ДД.ММ.РРРР ГГ:ХХ:СС" в миллисекунды для точной сортировки
+        function parseFullTimestamp(dateStr) {
+            if (!dateStr) return 0;
+            let s = String(dateStr).trim();
+            let m = s.match(/(\d{1,2})\.(\d{1,2})\.(\d{4})(?:[,\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+            if (m) {
+                return new Date(
+                    parseInt(m[3]),
+                    parseInt(m[2]) - 1,
+                    parseInt(m[1]),
+                    parseInt(m[4] || 0),
+                    parseInt(m[5] || 0),
+                    parseInt(m[6] || 0)
+                ).getTime();
+            }
+            let parsed = new Date(s).getTime();
+            return isNaN(parsed) ? 0 : parsed;
+        }
+
+        // 2. Расчет среднего % списания по полностью закрытым (проданным/списанным) партиям FIFO
+        function getClosedBatchesWasteStats() {
+            let activeStore = (currentStoreId && currentStoreId !== 'all') ? currentStoreId : 'all';
+            let eventsByItem = {};
+
+            function pushEvent(itemName, type, qty, ts, idx) {
+                let key = String(itemName || '').trim().toLowerCase();
+                if (!key || qty <= 0) return;
+                if (!eventsByItem[key]) eventsByItem[key] = [];
+                eventsByItem[key].push({ type, qty, ts, idx });
+            }
+
+            supplies.forEach((s, idx) => {
+                if (activeStore !== 'all' && (s.store || 'store-1') !== activeStore) return;
+                pushEvent(s.item, 'supply', parseFloat(s.qty) || 0, parseFullTimestamp(s.date), idx);
+            });
+
+            history.forEach((h, idx) => {
+                if (activeStore !== 'all' && (h.store || 'store-1') !== activeStore) return;
+                pushEvent(h.item, 'sale', parseFloat(h.qty) || 0, parseFullTimestamp(h.date), idx);
+            });
+
+            writeOffs.forEach((wo, idx) => {
+                if (activeStore !== 'all' && (wo.store || 'store-1') !== activeStore) return;
+                // Если захотите исключить из статистики "Власні потреби магазину" — уберите "//" ниже:
+                // if (String(wo.reason || '').includes('Власні потреби')) return;
+                pushEvent(wo.item, 'writeoff', parseFloat(wo.qty) || 0, parseFullTimestamp(wo.date), idx);
+            });
+
+            let result = {};
+            const typePriority = { supply: 0, sale: 1, writeoff: 2 };
+
+            for (let item in eventsByItem) {
+                let events = eventsByItem[item].sort((a, b) => {
+                    if (a.ts !== b.ts) return a.ts - b.ts;
+                    if (a.type !== b.type) return typePriority[a.type] - typePriority[b.type];
+                    return a.idx - b.idx;
+                });
+
+                let batches = [];
+                let openSold = 0;
+                let openWaste = 0;
+
+                events.forEach(ev => {
+                    if (ev.type === 'supply') {
+                        batches.push({ initial: ev.qty, rem: ev.qty, sold: 0, waste: 0 });
+                    } else {
+                        let leftToConsume = ev.qty;
+                        for (let b of batches) {
+                            if (b.rem <= 0.0001) continue;
+                            let take = Math.min(b.rem, leftToConsume);
+                            b.rem = Number((b.rem - take).toFixed(4));
+                            if (ev.type === 'sale') b.sold += take;
+                            else b.waste += take;
+                            leftToConsume = Number((leftToConsume - take).toFixed(4));
+                            if (leftToConsume <= 0.0001) break;
+                        }
+                        if (leftToConsume > 0.0001) {
+                            if (ev.type === 'sale') openSold += leftToConsume;
+                            else openWaste += leftToConsume;
+                        }
+                    }
+                });
+
+                let closedBatches = batches.filter(b => b.rem <= 0.0001);
+                let closedTotalKg = closedBatches.reduce((sum, b) => sum + b.initial, 0);
+                let closedSoldKg = closedBatches.reduce((sum, b) => sum + b.sold, 0);
+                let closedWasteKg = closedBatches.reduce((sum, b) => sum + b.waste, 0);
+
+                let activeBatches = batches.filter(b => b.rem > 0.0001);
+                let activeSoldKg = openSold + activeBatches.reduce((sum, b) => sum + b.sold, 0);
+                let activeWasteKg = openWaste + activeBatches.reduce((sum, b) => sum + b.waste, 0);
+                let activeOut = activeSoldKg + activeWasteKg;
+
+                let avgPct = closedTotalKg > 0 ? (closedWasteKg / closedTotalKg) * 100 : null;
+                let prelimPct = activeOut > 0 ? (activeWasteKg / activeOut) * 100 : null;
+
+                result[item] = {
+                    closedCount: closedBatches.length,
+                    closedTotalKg: Number(closedTotalKg.toFixed(2)),
+                    closedSoldKg: Number(closedSoldKg.toFixed(2)),
+                    closedWasteKg: Number(closedWasteKg.toFixed(2)),
+                    avgPct: avgPct !== null ? Number(avgPct.toFixed(1)) : null,
+                    prelimPct: prelimPct !== null ? Number(prelimPct.toFixed(1)) : null
+                };
+            }
+
+            return result;
         }
 
         // АЛГОРИТМ ПОШУКУ НАЙМЕНШОГО ВІЛЬНОГО НОМЕРА ЗАВОЗУ (1, 2, 3...)
