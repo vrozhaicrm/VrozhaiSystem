@@ -1115,6 +1115,9 @@
             <div class="admin-section-box">
                 <div class="admin-section-header">
                     <span>📊 Аналітика чеків та продажів</span>
+                    <button type="button" id="avg-daily-toggle-btn" class="action-btn" onclick="toggleDailyClientsPanel()" style="font-weight: 600; color: #1b4332;">
+                        📅 Список клієнтів по днях
+                    </button>
                 </div>
                 
                 <div class="filter-bar">
@@ -1166,6 +1169,30 @@
                             <span>Каса за вибраний період</span>
                         </div>
                         <div class="kpi-value"><span id="avg-period-revenue">0.00</span> грн</div>
+                    </div>
+                </div>
+
+                <!-- РОЗБИВКА КЛІЄНТІВ ПО ДНЯХ (ВІДКРИВАЄТЬСЯ ПО КНОПЦІ) -->
+                <div id="avg-daily-panel" style="display: none; margin-top: 20px; padding-top: 18px; border-top: 1.5px dashed #dcdbd6;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
+                        <span style="font-weight: 700; color: #1b4332; font-size: 15px;">📅 Кількість клієнтів по днях</span>
+                        <span id="avg-daily-avg-clients" style="font-size: 13px; font-weight: 700; color: #006442; background: #e8f5e9; padding: 4px 12px; border-radius: 8px;">
+                            В середньому: 0 клієнтів/день
+                        </span>
+                    </div>
+                    <div class="table-card" style="margin-top: 0; max-height: 360px; overflow-y: auto;">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Дата</th>
+                                    <th>Клієнтів (чеків)</th>
+                                    <th>Позицій товару</th>
+                                    <th>Середній чек</th>
+                                    <th>Каса за день</th>
+                                </tr>
+                            </thead>
+                            <tbody id="avg-daily-list"></tbody>
+                        </table>
                     </div>
                 </div>
             </div>
@@ -2187,56 +2214,124 @@ if (forceReloadBtn) {
             calcAverageCheck();
         }
 
-        // РОЗРАХУНОК СЕРЕДНЬОГО ЧЕКА, КЛІЄНТІВ ТА ПОЗИЦІЙ
+        // ВІДКРИТТЯ / ЗАКРИТТЯ СПИСКУ КЛІЄНТІВ ПО ДНЯХ
+        function toggleDailyClientsPanel() {
+            let panel = document.getElementById('avg-daily-panel');
+            let btn = document.getElementById('avg-daily-toggle-btn');
+            if (!panel) return;
+
+            if (panel.style.display === 'none') {
+                panel.style.display = 'block';
+                if (btn) btn.innerText = '🔼 Сховати список по днях';
+
+                // Якщо стояв фільтр "День" — автоматично перемикаємо на "Місяць", щоб одразу показати весь список днів
+                let modeEl = document.getElementById('avg-filter-mode');
+                if (modeEl && modeEl.value === 'day') {
+                    modeEl.value = 'month';
+                    updateAvgFilterInput();
+                } else {
+                    calcAverageCheck();
+                }
+            } else {
+                panel.style.display = 'none';
+                if (btn) btn.innerText = '📅 Список клієнтів по днях';
+            }
+        }
+
+        // РОЗРАХУНОК СЕРЕДНЬОГО ЧЕКА, КЛІЄНТІВ, ПОЗИЦІЙ ТА СПИСКУ ПО ДНЯХ
         function calcAverageCheck() {
             let mode = document.getElementById('avg-filter-mode').value;
             let inputEl = document.getElementById('avg-filter-value');
             let val = inputEl ? String(inputEl.value).trim() : "";
 
             let checksMap = {}; // унікальні клієнти/чеки: { checkId: totalSum }
+            let dailyMap = {};  // групування по днях: { "YYYY-MM-DD": { checks: Set, items: 0, revenue: 0 } }
             let totalRevenue = 0;
-            let totalItemsSold = 0; // загальна кількість пробитих товарних позицій
+            let totalItemsSold = 0;
 
-            history.forEach((h, index) => {
+            history.forEach((h) => {
+                let p = parseDateHelper(h.date);
                 let match = (mode === 'all');
 
-                if (!match) {
-                    let p = parseDateHelper(h.date);
-                    if (p && val) {
-                        if (mode === 'day' && p.yyyy_mm_dd === val) match = true;
-                        else if (mode === 'month' && p.yyyy_mm === val) match = true;
-                        else if (mode === 'year' && p.year === val) match = true;
-                    }
+                if (!match && p && val) {
+                    if (mode === 'day' && p.yyyy_mm_dd === val) match = true;
+                    else if (mode === 'month' && p.yyyy_mm === val) match = true;
+                    else if (mode === 'year' && p.year === val) match = true;
                 }
 
                 if (match) {
-                    // Фільтрація за магазином (якщо обрано не "Всі")
                     if (currentStoreId !== 'all' && (h.store || 'store-1') !== currentStoreId) return;
 
-                    // Унікальний номер чека (один покупець/клієнт)
                     let checkKey = h.checkId || (h.date + '_' + (h.seller || 'admin') + '_' + (h.payType || ''));
                     let lineSum = parseFloat(h.totalSum) || (parseFloat(h.qty) * parseFloat(h.pricePerKg)) || 0;
 
-                    if (!checksMap[checkKey]) {
-                        checksMap[checkKey] = 0;
-                    }
+                    if (!checksMap[checkKey]) checksMap[checkKey] = 0;
                     checksMap[checkKey] += lineSum;
                     totalRevenue += lineSum;
-                    totalItemsSold++; // збільшуємо лічильник позицій товару
+                    totalItemsSold++;
+
+                    if (p) {
+                        let dayKey = p.yyyy_mm_dd;
+                        if (!dailyMap[dayKey]) {
+                            dailyMap[dayKey] = { checks: new Set(), items: 0, revenue: 0 };
+                        }
+                        dailyMap[dayKey].checks.add(checkKey);
+                        dailyMap[dayKey].items++;
+                        dailyMap[dayKey].revenue += lineSum;
+                    }
                 }
             });
 
-            // 1 чек (навіть з 5 товарами) = 1 КЛІЄНТ!
             let totalClients = Object.keys(checksMap).length;
             let avgCheck = (totalClients > 0) ? (totalRevenue / totalClients) : 0;
 
             document.getElementById('avg-check-value').innerText = avgCheck.toFixed(2);
-            document.getElementById('total-checks-count').innerText = totalClients; // Кількість клієнтів
-            
+            document.getElementById('total-checks-count').innerText = totalClients;
+
             let itemsEl = document.getElementById('total-items-count');
-            if (itemsEl) itemsEl.innerText = totalItemsSold; // Продано позицій
+            if (itemsEl) itemsEl.innerText = totalItemsSold;
 
             document.getElementById('avg-period-revenue').innerText = totalRevenue.toFixed(2);
+
+            // Заповнюємо таблицю розбивки по днях
+            let dailyTbody = document.getElementById('avg-daily-list');
+            let dailyAvgBadge = document.getElementById('avg-daily-avg-clients');
+            if (dailyTbody) {
+                let dayKeys = Object.keys(dailyMap).sort().reverse();
+                let daysCount = dayKeys.length;
+
+                if (dailyAvgBadge) {
+                    let avgPerDay = daysCount > 0 ? (totalClients / daysCount).toFixed(1) : 0;
+                    dailyAvgBadge.innerText = `Днів з продажами: ${daysCount} | В середньому: ${avgPerDay} клієнтів/день`;
+                }
+
+                if (daysCount === 0) {
+                    dailyTbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: #888; padding: 20px;">Продажів за цей період немає</td></tr>`;
+                } else {
+                    const weekDaysUk = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+                    let rowsHtml = '';
+
+                    dayKeys.forEach(ymd => {
+                        let d = dailyMap[ymd];
+                        let clientsCount = d.checks.size;
+                        let dayAvg = clientsCount > 0 ? (d.revenue / clientsCount) : 0;
+                        let parts = ymd.split('-');
+                        let jsDate = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
+                        let wd = weekDaysUk[jsDate.getDay()];
+                        let dispDate = `${parts[2]}.${parts[1]}.${parts[0]}`;
+
+                        rowsHtml += `<tr>
+                            <td><b>${dispDate}</b> <small style="color: #777;">(${wd})</small></td>
+                            <td><span style="background: #e8f5e9; color: #006442; font-weight: 800; padding: 3px 10px; border-radius: 6px;">👥 ${clientsCount}</span></td>
+                            <td>${d.items}</td>
+                            <td>${dayAvg.toFixed(2)} грн</td>
+                            <td style="font-weight: 700; color: #1b4332;">${d.revenue.toFixed(2)} грн</td>
+                        </tr>`;
+                    });
+
+                    dailyTbody.innerHTML = rowsHtml;
+                }
+            }
         }
 
         // ВІДОБРАЖЕННЯ СПИСКУ ВИТРАТ (З ФІЛЬТРАЦІЄЮ ЗА АКТИВНИМ МАГАЗИНОМ)
