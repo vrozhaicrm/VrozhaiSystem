@@ -2301,8 +2301,16 @@ if (forceReloadBtn) {
                 let daysCount = dayKeys.length;
 
                 if (dailyAvgBadge) {
-                    let avgPerDay = daysCount > 0 ? (totalClients / daysCount).toFixed(1) : 0;
-                    dailyAvgBadge.innerText = `Днів з продажами: ${daysCount} | В середньому: ${avgPerDay} клієнтів/день`;
+                    let avgClientsPerDay = daysCount > 0 ? (totalClients / daysCount).toFixed(1) : "0.0";
+                    let avgItemsPerDay = daysCount > 0 ? (totalItemsSold / daysCount).toFixed(1) : "0.0";
+                    let avgRevenuePerDay = daysCount > 0 ? (totalRevenue / daysCount).toFixed(2) : "0.00";
+
+                    dailyAvgBadge.innerHTML =
+                        `Днів з продажами: <b>${daysCount}</b> | ` +
+                        `В середньому: <b>${avgClientsPerDay}</b> клієнтів/день | ` +
+                        `<b>${avgItemsPerDay}</b> позицій/день | ` +
+                        `Середній чек: <b>${avgCheck.toFixed(2)} грн</b> | ` +
+                        `Середні продажі: <b>${avgRevenuePerDay} грн/день</b>`;
                 }
 
                 if (daysCount === 0) {
