@@ -1031,12 +1031,28 @@
                 <input type="text" id="new-supplier-name" placeholder="Ім'я / Назва (напр: Опт Фрукт, Андрій)" style="min-width: 240px; font-weight: 600;">
                 <input type="text" id="new-supplier-phone" placeholder="Телефон (напр: 0501234567)" style="width: 200px;">
                 
-                <select id="new-supplier-rating" style="min-width: 170px; font-weight: 600; color: #b78103;">
-                    <option value="5">⭐⭐⭐⭐⭐ (5 - Відмінно)</option>
-                    <option value="4">⭐⭐⭐⭐ (4 - Добре)</option>
-                    <option value="3">⭐⭐⭐ (3 - Середній)</option>
-                    <option value="2">⭐⭐ (2 - Буває брак)</option>
-                    <option value="1">⭐ (1 - Проблемний)</option>
+                <select id="new-supplier-rating-quality" style="min-width: 165px; font-weight: 600; color: #b78103;" title="Оцінка якості товару">
+                    <option value="5">🍏 Якість: 5 ⭐</option>
+                    <option value="4">🍏 Якість: 4 ⭐</option>
+                    <option value="3">🍏 Якість: 3 ⭐</option>
+                    <option value="2">🍏 Якість: 2 ⭐</option>
+                    <option value="1">🍏 Якість: 1 ⭐</option>
+                </select>
+
+                <select id="new-supplier-rating-price" style="min-width: 155px; font-weight: 600; color: #b78103;" title="Оцінка цін постачальника">
+                    <option value="5">💰 Ціна: 5 ⭐</option>
+                    <option value="4">💰 Ціна: 4 ⭐</option>
+                    <option value="3">💰 Ціна: 3 ⭐</option>
+                    <option value="2">💰 Ціна: 2 ⭐</option>
+                    <option value="1">💰 Ціна: 1 ⭐</option>
+                </select>
+
+                <select id="new-supplier-rating-stock" style="min-width: 185px; font-weight: 600; color: #b78103;" title="Оцінка наявності товару">
+                    <option value="5">📦 Наявність: 5 ⭐</option>
+                    <option value="4">📦 Наявність: 4 ⭐</option>
+                    <option value="3">📦 Наявність: 3 ⭐</option>
+                    <option value="2">📦 Наявність: 2 ⭐</option>
+                    <option value="1">📦 Наявність: 1 ⭐</option>
                 </select>
             </div>
 
@@ -5185,12 +5201,17 @@ function sendBroadcastToClients() {
 function addNewSupplier() {
     let nameInput = document.getElementById('new-supplier-name');
     let phoneInput = document.getElementById('new-supplier-phone');
-    let ratingSelect = document.getElementById('new-supplier-rating');
+    let qualitySelect = document.getElementById('new-supplier-rating-quality');
+    let priceSelect = document.getElementById('new-supplier-rating-price');
+    let stockSelect = document.getElementById('new-supplier-rating-stock');
     let notesInput = document.getElementById('new-supplier-notes');
 
     let name = nameInput.value.trim();
     let phone = phoneInput.value.trim();
-    let rating = parseInt(ratingSelect.value) || 5;
+    let rQuality = parseInt(qualitySelect.value) || 5;
+    let rPrice = parseInt(priceSelect.value) || 5;
+    let rStock = parseInt(stockSelect.value) || 5;
+    let avgRating = Number(((rQuality + rPrice + rStock) / 3).toFixed(1));
     let notes = notesInput.value.trim();
 
     if (!name) return alert("Введіть назву або ім'я постачальника!");
@@ -5199,7 +5220,10 @@ function addNewSupplier() {
         id: "sup_" + Date.now(),
         name: name,
         phone: phone || "-",
-        rating: rating,
+        rating: avgRating,
+        ratingQuality: rQuality,
+        ratingPrice: rPrice,
+        ratingStock: rStock,
         notes: notes || "-",
         date: formatDateTime(new Date())
     };
@@ -5215,7 +5239,9 @@ function addNewSupplier() {
     nameInput.value = "";
     phoneInput.value = "";
     notesInput.value = "";
-    ratingSelect.value = "5";
+    qualitySelect.value = "5";
+    priceSelect.value = "5";
+    stockSelect.value = "5";
 
     renderSuppliersTable();
     alert(`✅ Постачальника "${name}" успішно додано!`);
@@ -5224,7 +5250,6 @@ function addNewSupplier() {
 function renderSuppliersTable() {
     let tbody = document.getElementById('suppliers-list-table');
     if (!tbody) return;
-    tbody.innerHTML = "";
 
     let search = (document.getElementById('supplier-search-input') ? document.getElementById('supplier-search-input').value : "").toLowerCase().trim();
 
@@ -5243,17 +5268,37 @@ function renderSuppliersTable() {
         return;
     }
 
+    let rowsHtml = "";
     filtered.forEach((s) => {
-        let stars = "⭐".repeat(s.rating || 5);
+        let rq = parseInt(s.ratingQuality) || Math.round(s.rating) || 5;
+        let rp = parseInt(s.ratingPrice) || Math.round(s.rating) || 5;
+        let rs = parseInt(s.ratingStock) || Math.round(s.rating) || 5;
+        let avg = Number(((rq + rp + rs) / 3).toFixed(1));
+
+        let avgBg = '#e8f5e9', avgCol = '#006442';
+        if (avg < 3) { avgBg = '#ffebee'; avgCol = '#c62828'; }
+        else if (avg < 4.2) { avgBg = '#fff3e0'; avgCol = '#e65100'; }
+
+        let ratingsHTML = `
+            <div style="display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; line-height: 1.3;">
+                <div>
+                    <span style="background: ${avgBg}; color: ${avgCol}; font-weight: 800; padding: 2px 8px; border-radius: 6px;">⭐ ${avg} / 5</span>
+                </div>
+                <div style="color: #555;">🍏 Якість: <b>${"⭐".repeat(rq)}</b> (${rq})</div>
+                <div style="color: #555;">💰 Ціна: <b>${"⭐".repeat(rp)}</b> (${rp})</div>
+                <div style="color: #555;">📦 Наявність: <b>${"⭐".repeat(rs)}</b> (${rs})</div>
+            </div>
+        `;
+
         let realIndex = suppliers.findIndex(item => item.id === s.id);
         
         let phoneHTML = (s.phone && s.phone !== "-") 
             ? `<a href="tel:${s.phone}" style="color: #006442; font-weight: 700; text-decoration: none;" title="Зателефонувати">📞 ${s.phone}</a>` 
             : `<span style="color: #999;">-</span>`;
 
-        tbody.innerHTML += `<tr>
+        rowsHtml += `<tr>
             <td><b style="color: #1b4332; font-size: 15px;">🚛 ${s.name}</b></td>
-            <td><span title="Оцінка: ${s.rating} з 5" style="letter-spacing: 2px;">${stars}</span></td>
+            <td>${ratingsHTML}</td>
             <td>${phoneHTML}</td>
             <td style="max-width: 320px;">${s.notes}</td>
             <td><small style="color: #666;">${s.date || "-"}</small></td>
@@ -5263,6 +5308,8 @@ function renderSuppliersTable() {
             </td>
         </tr>`;
     });
+
+    tbody.innerHTML = rowsHtml;
 }
 
 function editSupplier(index) {
@@ -5275,19 +5322,34 @@ function editSupplier(index) {
     let newPhone = prompt("Номер телефону / контакти:", s.phone !== "-" ? s.phone : "");
     if (newPhone === null) return;
 
-    let newRating = prompt("Рейтинг постачальника (від 1 до 5):", s.rating);
-    if (newRating === null) return;
-    let parsedRating = parseInt(newRating);
-    if (isNaN(parsedRating) || parsedRating < 1 || parsedRating > 5) {
-        return alert("Рейтинг має бути числом від 1 до 5!");
-    }
+    let curQ = s.ratingQuality || Math.round(s.rating) || 5;
+    let curP = s.ratingPrice || Math.round(s.rating) || 5;
+    let curS = s.ratingStock || Math.round(s.rating) || 5;
+
+    let newQ = prompt("🍏 Оцінка ЯКОСТІ товару (від 1 до 5):", curQ);
+    if (newQ === null) return;
+    let parsedQ = parseInt(newQ);
+    if (isNaN(parsedQ) || parsedQ < 1 || parsedQ > 5) return alert("Оцінка якості має бути від 1 до 5!");
+
+    let newP = prompt("💰 Оцінка ЦІНИ товару (від 1 до 5):", curP);
+    if (newP === null) return;
+    let parsedP = parseInt(newP);
+    if (isNaN(parsedP) || parsedP < 1 || parsedP > 5) return alert("Оцінка ціни має бути від 1 до 5!");
+
+    let newS = prompt("📦 Оцінка НАЯВНОСТІ товару (від 1 до 5):", curS);
+    if (newS === null) return;
+    let parsedS = parseInt(newS);
+    if (isNaN(parsedS) || parsedS < 1 || parsedS > 5) return alert("Оцінка наявності має бути від 1 до 5!");
 
     let newNotes = prompt("Опис, що постачає, адреса точки:", s.notes !== "-" ? s.notes : "");
     if (newNotes === null) return;
 
     s.name = newName.trim();
     s.phone = newPhone.trim() || "-";
-    s.rating = parsedRating;
+    s.ratingQuality = parsedQ;
+    s.ratingPrice = parsedP;
+    s.ratingStock = parsedS;
+    s.rating = Number(((parsedQ + parsedP + parsedS) / 3).toFixed(1));
     s.notes = newNotes.trim() || "-";
 
     localStorage.setItem('suppliers', JSON.stringify(suppliers));
