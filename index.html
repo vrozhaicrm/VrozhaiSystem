@@ -2238,15 +2238,17 @@ if (forceReloadBtn) {
             }
         }
 
-        // РОЗРАХУНОК СЕРЕДНЬОГО ЧЕКА, КЛІЄНТІВ, ПОЗИЦІЙ ТА СПИСКУ ПО ДНЯХ
+        // РОЗРАХУНОК СЕРЕДНЬОГО ЧЕКА, КЛІЄНТІВ, ПОЗИЦІЙ, ЧИСТОГО ПРИБУТКУ ТА СПИСКУ ПО ДНЯХ
         function calcAverageCheck() {
             let mode = document.getElementById('avg-filter-mode').value;
             let inputEl = document.getElementById('avg-filter-value');
             let val = inputEl ? String(inputEl.value).trim() : "";
+            let activeStore = (currentStoreId && currentStoreId !== 'all') ? currentStoreId : 'all';
 
             let checksMap = {}; // унікальні клієнти/чеки: { checkId: totalSum }
             let dailyMap = {};  // групування по днях: { "YYYY-MM-DD": { checks: Set, items: 0, revenue: 0 } }
             let totalRevenue = 0;
+            let totalCogs = 0;
             let totalItemsSold = 0;
 
             history.forEach((h) => {
@@ -2260,14 +2262,18 @@ if (forceReloadBtn) {
                 }
 
                 if (match) {
-                    if (currentStoreId !== 'all' && (h.store || 'store-1') !== currentStoreId) return;
+                    if (activeStore !== 'all' && (h.store || 'store-1') !== activeStore) return;
 
                     let checkKey = h.checkId || (h.date + '_' + (h.seller || 'admin') + '_' + (h.payType || ''));
                     let lineSum = parseFloat(h.totalSum) || (parseFloat(h.qty) * parseFloat(h.pricePerKg)) || 0;
+                    let buyPrice = (inventory[h.item] && inventory[h.item].buyPrice) ? inventory[h.item].buyPrice : 0;
+                    let currentQty = parseFloat(h.qty) || 0;
+                    let realCost = (h.cost !== undefined && h.cost !== null) ? parseFloat(h.cost) : (currentQty * buyPrice);
 
                     if (!checksMap[checkKey]) checksMap[checkKey] = 0;
                     checksMap[checkKey] += lineSum;
                     totalRevenue += lineSum;
+                    totalCogs += realCost;
                     totalItemsSold++;
 
                     if (p) {
@@ -2279,6 +2285,24 @@ if (forceReloadBtn) {
                         dailyMap[dayKey].items++;
                         dailyMap[dayKey].revenue += lineSum;
                     }
+                }
+            });
+
+            // Списання (брак) за обраний період
+            let totalWriteOffLoss = 0;
+            writeOffs.forEach((wo) => {
+                let p = parseDateHelper(wo.date);
+                let match = (mode === 'all');
+
+                if (!match && p && val) {
+                    if (mode === 'day' && p.yyyy_mm_dd === val) match = true;
+                    else if (mode === 'month' && p.yyyy_mm === val) match = true;
+                    else if (mode === 'year' && p.year === val) match = true;
+                }
+
+                if (match) {
+                    if (activeStore !== 'all' && (wo.store || 'store-1') !== activeStore) return;
+                    totalWriteOffLoss += parseFloat(wo.totalLoss) || 0;
                 }
             });
 
@@ -2300,17 +2324,30 @@ if (forceReloadBtn) {
                 let dayKeys = Object.keys(dailyMap).sort().reverse();
                 let daysCount = dayKeys.length;
 
+                // Зарплата продавців та частка оренди/податків за дні з продажами
+                let totalSalaries = 0;
+                let totalOverhead = 0;
+                dayKeys.forEach(dayYMD => {
+                    totalSalaries += getDaySalaryTotal(dayYMD, activeStore);
+                    totalOverhead += getDailyOverheadForDay(dayYMD, activeStore);
+                });
+
+                let totalNetProfit = totalRevenue - totalCogs - totalWriteOffLoss - totalSalaries - totalOverhead;
+
                 if (dailyAvgBadge) {
                     let avgClientsPerDay = daysCount > 0 ? (totalClients / daysCount).toFixed(1) : "0.0";
                     let avgItemsPerDay = daysCount > 0 ? (totalItemsSold / daysCount).toFixed(1) : "0.0";
                     let avgRevenuePerDay = daysCount > 0 ? (totalRevenue / daysCount).toFixed(2) : "0.00";
+                    let avgProfitPerDay = daysCount > 0 ? (totalNetProfit / daysCount).toFixed(2) : "0.00";
+                    let profitColor = parseFloat(avgProfitPerDay) >= 0 ? "#006442" : "#c62828";
 
                     dailyAvgBadge.innerHTML =
                         `Днів з продажами: <b>${daysCount}</b> | ` +
                         `В середньому: <b>${avgClientsPerDay}</b> клієнтів/день | ` +
                         `<b>${avgItemsPerDay}</b> позицій/день | ` +
                         `Середній чек: <b>${avgCheck.toFixed(2)} грн</b> | ` +
-                        `Середні продажі: <b>${avgRevenuePerDay} грн/день</b>`;
+                        `Середні продажі: <b>${avgRevenuePerDay} грн/день</b> | ` +
+                        `Середній чистий прибуток: <b style="color:${profitColor};">${avgProfitPerDay} грн/день</b>`;
                 }
 
                 if (daysCount === 0) {
