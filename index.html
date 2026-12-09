@@ -589,6 +589,7 @@
                         <th>К-сть</th>
                         <th>Ціна покупки</th>
                         <th>Рек. ціна</th>
+                        <th>Маржа (%)</th>
                         <th>Загальна вартість закупки</th>
                         <th>Дата</th>
                         <th>Дії</th>
@@ -3057,9 +3058,25 @@ function selectLatestSupplyBatch(force = false) {
 
             document.getElementById('supply-list').innerHTML = filteredSuppliesList
                 .map((s, index, arr) => {
-                    let realIndex = supplies.length - 1 - index;
-                    let sellP = s.sellPrice ? `${parseFloat(s.sellPrice).toFixed(2)} грн` : '-';
+                    let realIndex = supplies.indexOf(s);
+                    let buyP = parseFloat(s.price) || 0;
+                    let sellNum = parseFloat(s.sellPrice) || 0;
+                    let sellP = sellNum > 0 ? `${sellNum.toFixed(2)} грн` : '-';
                     let batchBadge = s.batchNum ? `<b style="color: #006442; background: #e8f5e9; padding: 3px 8px; border-radius: 6px;">№ ${s.batchNum}</b>` : '-';
+
+                    // Розрахунок маржі (%) + колірна індикація
+                    let marginBadge = '-';
+                    if (sellNum > 0) {
+                        let marginPct = ((sellNum - buyP) / sellNum) * 100;
+                        let diffPerKg = sellNum - buyP;
+                        let markupPct = buyP > 0 ? ((diffPerKg / buyP) * 100).toFixed(1) : '0.0';
+
+                        let mBg = '#e8f5e9', mCol = '#006442'; // >= 30% зелений
+                        if (marginPct < 15) { mBg = '#ffebee'; mCol = '#c62828'; } // < 15% червоний
+                        else if (marginPct < 30) { mBg = '#fff3e0'; mCol = '#e65100'; } // 15–30% помаранчевий
+
+                        marginBadge = `<span title="Заробіток: ${diffPerKg >= 0 ? '+' : ''}${diffPerKg.toFixed(2)} грн/кг | Націнка: ${markupPct}%" style="background: ${mBg}; color: ${mCol}; font-weight: 700; padding: 3px 8px; border-radius: 6px; font-size: 13px;">${marginPct.toFixed(1)}%</span>`;
+                    }
 
                     let storeObj = stores.find(st => st.id === (s.store || 'store-1'));
                     let storeTitle = storeObj ? storeObj.name : (s.store || 'Основний магазин');
@@ -3073,9 +3090,10 @@ function selectLatestSupplyBatch(force = false) {
                         <td><span style="background: #e8f5e9; color: #1b4332; font-weight: 700; padding: 3px 8px; border-radius: 6px; font-size: 13px;">🏪 ${storeTitle}</span></td>
                         <td>${s.item.toUpperCase()}</td>
                         <td>${s.qty} кг</td>
-                        <td>${parseFloat(s.price).toFixed(2)} грн</td>
+                        <td>${buyP.toFixed(2)} грн</td>
                         <td><b>${sellP}</b></td>
-                        <td>${(s.qty * s.price).toFixed(2)} грн</td>
+                        <td>${marginBadge}</td>
+                        <td>${(s.qty * buyP).toFixed(2)} грн</td>
                         <td><small style="color: #555; font-weight: 500;">${formatDateTime(s.date)}</small></td>
                         <td>
                             <button onclick="editSupply(${realIndex})">Ред.</button>
