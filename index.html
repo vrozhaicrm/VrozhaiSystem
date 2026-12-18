@@ -808,11 +808,13 @@
 
         <!-- ФІЛЬТРИ: ПРОДАВЕЦЬ + ДІАПАЗОН ДАТ "З" І "ПО" -->
         <div class="filter-bar" style="gap: 10px; flex-wrap: wrap;">
-            <!-- Вибір продавця -->
-            <label style="font-weight: 500;">Продавець:</label>
-            <select id="salary-filter-seller" onchange="renderSellerSalary()" style="min-width: 150px; font-weight: 500;">
-                <option value="">Мій звіт</option>
-            </select>
+            <!-- Вибір продавця (тільки для адміністратора) -->
+            <span id="salary-seller-filter-wrap" style="display: inline-flex; align-items: center; gap: 8px;">
+                <label style="font-weight: 500;">Продавець:</label>
+                <select id="salary-filter-seller" onchange="renderSellerSalary()" style="min-width: 150px; font-weight: 500;">
+                    <option value="">Всі продавці</option>
+                </select>
+            </span>
 
             <!-- Дата З -->
             <label style="font-weight: 500; margin-left: 5px;">Період з:</label>
@@ -2561,48 +2563,60 @@ if (forceReloadBtn) {
 
         // ВІДОБРАЖЕННЯ ЗАРПЛАТИ ТА ПОКАЗНИКІВ ПРОДАВЦЯ
         function renderSellerSalary() {
-            let currentUser = sessionStorage.getItem('userName') || localStorage.getItem('userName') || 'Невідомий';
-            let currentRole = sessionStorage.getItem('userRole') || localStorage.getItem('userRole') || 'seller';
+            let currentUser = (sessionStorage.getItem('userName') || localStorage.getItem('userName') || '').trim();
+            let currentRole = (sessionStorage.getItem('userRole') || localStorage.getItem('userRole') || 'seller').trim().toLowerCase();
+            let isAdmin = (currentRole === 'admin');
 
-            // Наповнюємо список вибору продавця
+            // Показуємо вибір продавця ТІЛЬКИ адміністратору
+            let sellerWrap = document.getElementById('salary-seller-filter-wrap');
             let sellerSelect = document.getElementById('salary-filter-seller');
-            if (sellerSelect) {
-                let curSel = sellerSelect.value;
-                let sellers = new Set();
-                history.forEach(h => { if (h.seller && h.seller !== '-') sellers.add(h.seller); });
 
-                if (currentRole === 'admin') {
+            if (sellerWrap) {
+                sellerWrap.style.display = isAdmin ? 'inline-flex' : 'none';
+            }
+
+            if (sellerSelect) {
+                if (isAdmin) {
+                    let curSel = sellerSelect.value;
+                    let sellers = new Set();
+                    history.forEach(h => {
+                        let s = (h.seller || '').trim();
+                        if (s && s !== '-' && !isAdminUser(s)) sellers.add(s);
+                    });
+
                     sellerSelect.disabled = false;
                     sellerSelect.innerHTML = '<option value="">Всі продавці</option>';
                     sellers.forEach(s => {
-                        if (isAdminUser(s)) return;
                         sellerSelect.innerHTML += `<option value="${s}">👤 ${s}</option>`;
                     });
                     if (curSel) sellerSelect.value = curSel;
                 } else {
-                    // Якщо звичайний продавець — він бачить тільки себе
                     sellerSelect.innerHTML = `<option value="${currentUser}">👤 ${currentUser}</option>`;
                     sellerSelect.value = currentUser;
                     sellerSelect.disabled = true;
                 }
             }
 
-            let targetSeller = sellerSelect ? sellerSelect.value : currentUser;
+            // Жорстка ізоляція: продавець завжди бачить СТРОГО лише себе
+            let targetSeller = isAdmin ? (sellerSelect ? sellerSelect.value.trim() : '') : currentUser;
 
             // 1. РОЗРАХУНОК ПОТОЧНОЇ ЗМІНИ (СЬОГОДНІ)
             let now = new Date();
             let todayYMD = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
             let todaySellerRev = 0;
 
-            history.forEach(h => {
-                let p = parseDateHelper(h.date);
-                if (p && p.yyyy_mm_dd === todayYMD) {
-                    // Рахуємо касу конкретного авторизованого продавця за сьогодні
-                    if (h.seller && h.seller.toLowerCase() === currentUser.toLowerCase()) {
-                        todaySellerRev += parseFloat(h.totalSum) || (parseFloat(h.qty) * parseFloat(h.pricePerKg)) || 0;
+            let kpiSellerName = (isAdmin && targetSeller) ? targetSeller : currentUser;
+            if (kpiSellerName) {
+                history.forEach(h => {
+                    let p = parseDateHelper(h.date);
+                    if (p && p.yyyy_mm_dd === todayYMD) {
+                        let hSeller = (h.seller || '').trim();
+                        if (hSeller && hSeller.toLowerCase() === kpiSellerName.toLowerCase()) {
+                            todaySellerRev += parseFloat(h.totalSum) || (parseFloat(h.qty) * parseFloat(h.pricePerKg)) || 0;
+                        }
                     }
-                }
-            });
+                });
+            }
 
             let todayPlan = getPlanForDate(todayYMD);
             let todayResult = calculateTierResult(todaySellerRev, todayPlan);
@@ -2629,8 +2643,13 @@ if (forceReloadBtn) {
                 let p = parseDateHelper(h.date);
                 if (!p) return;
 
-                let sellerName = h.seller || "Невідомий";
+                let sellerName = (h.seller || "Невідомий").trim();
                 if (isAdminUser(sellerName)) return;
+
+                // Захист: якщо це продавець, але логін не визначено — нічого не показуємо
+                if (!isAdmin && !currentUser) return;
+
+                // Фільтр по конкретному продавцю (для продавця це завжди він сам)
                 if (targetSeller && sellerName.toLowerCase() !== targetSeller.toLowerCase()) return;
 
                 // ФІЛЬТРАЦІЯ ЗА ДІАПАЗОНОМ ДАТ "З" І "ПО"
@@ -2656,7 +2675,7 @@ if (forceReloadBtn) {
             tableBody.innerHTML = "";
 
             let daysKeys = Object.keys(dailyMap).sort().reverse();
-            let periodTotalSalary = 0; // Загальна сума до виплати за вибраний період
+            let periodTotalSalary = 0;
 
             if (daysKeys.length === 0) {
                 tableBody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: #888; padding: 25px;">Записів за вибраний період немає</td></tr>`;
@@ -2667,7 +2686,6 @@ if (forceReloadBtn) {
 
             daysKeys.forEach(k => {
                 let dayData = dailyMap[k];
-                // Знаходимо тариф, актуальний саме на дату цієї зміни
                 let dayPlan = getPlanForDate(dayData.ymd);
                 let dayRes = calculateTierResult(dayData.revenue, dayPlan);
                 
@@ -2682,7 +2700,6 @@ if (forceReloadBtn) {
                 </tr>`;
             });
 
-            // Виводимо загальну суму зарплати за період у зелений бейдж
             let totalEl = document.getElementById('salary-period-total');
             if (totalEl) totalEl.innerText = periodTotalSalary.toFixed(2);
         }
